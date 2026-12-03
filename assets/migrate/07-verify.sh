@@ -57,9 +57,19 @@ while (( $(date +%s) < DEADLINE )); do
   fi
   sleep 10
 done
-RPC_NOW=$(node_stat | stat_field rpc)
+FINAL_SNAP=$(node_stat)
+RPC_NOW=$(printf '%s\n' "${FINAL_SNAP}" | stat_field rpc)
+PROC_NOW=$(printf '%s\n' "${FINAL_SNAP}" | stat_field process)
 if [[ "${RPC_NOW}" != "ready" ]]; then
-  warn "rpc still unavailable after ${WAIT_SEC}s - running the checks anyway"
+  if [[ "${PROC_NOW}" == "online" ]]; then
+    warn "rpc still unavailable after ${WAIT_SEC}s while the process is online - leaving the node to finish opening its store"
+    set_status WAITING-RPC "node process is online but rpc is still unavailable after ${WAIT_SEC}s - keep monitoring"
+    echo "MIGRATE_VERIFY state=waiting_rpc process=${PROC_NOW} rpc=${RPC_NOW}"
+    exit 2
+  fi
+  err "the node process is ${PROC_NOW:-unknown} and rpc is ${RPC_NOW:-unknown}"
+  set_status FAILED "verify-failed: node is not running"
+  exit 1
 fi
 echo
 
@@ -156,6 +166,18 @@ if [[ "${ACTIVE_NOW}" != "true" ]]; then
     log "nothing to fix: the console keeps watching and opens the activation popup when it happens"
     set_status WAITING-FOLD "migrated and in sync; waiting for the set fold (enrollment=${MEM_ENROLL} epoch=${MEM_EPOCH})"
     echo "MIGRATE_VERIFY state=waiting_fold enrollment=${MEM_ENROLL} epoch=${MEM_EPOCH}"
+    exit 2
+  fi
+  if [[ "${MEM_PROC}" == "online" && "${MEM_RPC}" != "ready" ]]; then
+    warn "the node process is online but rpc is still unavailable - leaving it to finish its store open"
+    set_status WAITING-RPC "node process online; rpc unavailable while the store is still opening"
+    echo "MIGRATE_VERIFY state=waiting_rpc process=${MEM_PROC} rpc=${MEM_RPC}"
+    exit 2
+  fi
+  if [[ "${MEM_PROC}" == "online" && "${MEM_RPC}" == "ready" && "${MEM_ENROLL}" == "unavailable" ]]; then
+    warn "the node is online but its enrollment projection is still unavailable - it is still catching up"
+    set_status WAITING-SYNC "node online; enrollment projection warming while the node catches up - if head stays behind run controls/recover.sh --replace-state"
+    echo "MIGRATE_VERIFY state=waiting_sync enrollment=${MEM_ENROLL} epoch=${MEM_EPOCH}"
     exit 2
   fi
   warn "the node is not active AND not ready (process=${MEM_PROC:-?} rpc=${MEM_RPC:-?} enrollment=${MEM_ENROLL:-?}) - the samples below show why"
