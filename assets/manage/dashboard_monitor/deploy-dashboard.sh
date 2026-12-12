@@ -76,6 +76,12 @@ sed -i 's/\r$//' /usr/local/sbin/octra-rpc-firewall.sh /etc/systemd/system/octra
 systemctl daemon-reload
 systemctl enable --now octra-rpc-firewall >/dev/null 2>&1 \
   || warn "could not enable octra-rpc-firewall (check iptables)"
+if command -v iptables >/dev/null 2>&1 \
+   && iptables -C INPUT ! -i lo -p tcp --dport 8080 -j DROP 2>/dev/null; then
+  log "node RPC 8080 is closed to external IPv4; public access is https://<domain>/rpc"
+else
+  warn "node RPC 8080 firewall rule is missing - direct RPC may still be reachable"
+fi
 
 chown -R root:root "$DASH_DIR"
 find "$DASH_DIR" -type d -exec chmod 755 {} +
