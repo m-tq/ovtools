@@ -1,15 +1,84 @@
 /* ==========================================================================
-   SYNTEQ UI - 12. LIGHTWEIGHT MOTION (components/motion.css)
-   Subtle mount + interaction motion. Auto-disabled via reduced-motion
-   (handled globally in base.css).
+   SYNTEQ UI - 12. CUSTOM MOTION (components/motion.css)
+   Lightweight animated UI layer: entrance presets, scroll reveal, stagger,
+   attention cues and hover lift. Every value comes from motion tokens.
+   Ambient motion is disabled globally by base.css under reduced-motion.
    ========================================================================== */
 
-/* Click ripple - one transient span injected by the runtime. The control
-   already provides position:relative and overflow:hidden. */
+/* ---- Keyframes ---- */
 @keyframes sq-ripple {
   from { transform: scale(0); opacity: 0.16; }
   to   { transform: scale(1); opacity: 0; }
 }
+
+@keyframes sq-fade-up {
+  from { opacity: 0; transform: translateY(var(--sq-motion-distance)); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes sq-fade-down {
+  from { opacity: 0; transform: translateY(calc(var(--sq-motion-distance) * -1)); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes sq-fade-left {
+  from { opacity: 0; transform: translateX(var(--sq-motion-distance)); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes sq-fade-right {
+  from { opacity: 0; transform: translateX(calc(var(--sq-motion-distance) * -1)); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes sq-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes sq-zoom-in {
+  from { opacity: 0; transform: scale(var(--sq-motion-scale)); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes sq-zoom-out {
+  from { opacity: 0; transform: scale(var(--sq-motion-scale-lg)); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes sq-blur-in {
+  from { opacity: 0; filter: blur(var(--sq-motion-blur)); }
+  to   { opacity: 1; filter: blur(0); }
+}
+
+/* Drop-up menu entrance (bottom dock overflow) */
+@keyframes sq-drop-up {
+  from { opacity: 0; transform: translateY(var(--sq-motion-distance)); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Soft pulse for live indicators */
+@keyframes sq-soft-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+/* Attention cues (one-shot, replayed through SynteqUI.animate) */
+@keyframes sq-pop {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(var(--sq-motion-scale-lg)); }
+}
+
+@keyframes sq-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(calc(var(--sq-motion-distance-sm) * -1)); }
+  40% { transform: translateX(var(--sq-motion-distance-sm)); }
+  60% { transform: translateX(calc(var(--sq-motion-distance-sm) * -0.5)); }
+  80% { transform: translateX(calc(var(--sq-motion-distance-sm) * 0.5)); }
+}
+
+/* ---- Click ripple - one transient span injected by the runtime. The control
+   already provides position:relative and overflow:hidden. ---- */
 .sq-ripple {
   position: absolute;
   z-index: 0;
@@ -21,43 +90,229 @@
   animation: sq-ripple var(--sq-dur-slow) var(--sq-ease) forwards;
 }
 
-/* Mount: fade + small upward drift */
-@keyframes sq-fade-up {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
+/* ---- Entrance preset utility classes ----
+   Override --sq-motion-duration / --sq-motion-ease on an element to retime
+   any preset without touching its animation-name. */
+.sq-fade-up,
+.sq-fade-down,
+.sq-fade-left,
+.sq-fade-right,
+.sq-fade-in,
+.sq-zoom-in,
+.sq-zoom-out,
+.sq-blur-in {
+  animation-duration: var(--sq-motion-duration, var(--sq-dur-normal));
+  animation-timing-function: var(--sq-motion-ease, var(--sq-ease));
+  animation-fill-mode: both;
 }
-.sq-fade-up { animation: sq-fade-up var(--sq-dur-normal) var(--sq-ease) both; }
+.sq-fade-up   { animation-name: sq-fade-up; }
+.sq-fade-down { animation-name: sq-fade-down; }
+.sq-fade-left { animation-name: sq-fade-left; }
+.sq-fade-right { animation-name: sq-fade-right; }
+.sq-fade-in   { animation-name: sq-fade-in; }
+.sq-zoom-in   { animation-name: sq-zoom-in; }
+.sq-zoom-out  { animation-name: sq-zoom-out; }
+.sq-blur-in   { animation-name: sq-blur-in; }
 
-/* Drop-up menu entrance (bottom dock overflow) */
-@keyframes sq-drop-up {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
+/* ---- Scroll reveal ----
+   Progressive enhancement: content stays visible without JS. The runtime
+   adds .sq-motion-ready to <html>, then .is-revealed as elements intersect.
+   Preset: data-sq-reveal="fade-up|fade-down|fade-left|fade-right|fade-in|
+   zoom-in|zoom-out|blur-in" (default fade-up).
+   Delay: data-sq-reveal-delay="120" (milliseconds) or --sq-reveal-delay. */
+.sq-motion-ready [data-sq-reveal] { opacity: 0; }
+.sq-motion-ready [data-sq-reveal].is-revealed {
+  opacity: 1;
+  animation-name: sq-fade-up;
+  animation-duration: var(--sq-motion-duration, var(--sq-dur-normal));
+  animation-timing-function: var(--sq-motion-ease, var(--sq-ease));
+  animation-fill-mode: both;
+  animation-delay: var(--sq-reveal-delay, 0ms);
 }
+.sq-motion-ready [data-sq-reveal="fade-down"].is-revealed { animation-name: sq-fade-down; }
+.sq-motion-ready [data-sq-reveal="fade-left"].is-revealed { animation-name: sq-fade-left; }
+.sq-motion-ready [data-sq-reveal="fade-right"].is-revealed { animation-name: sq-fade-right; }
+.sq-motion-ready [data-sq-reveal="fade-in"].is-revealed { animation-name: sq-fade-in; }
+.sq-motion-ready [data-sq-reveal="zoom-in"].is-revealed { animation-name: sq-zoom-in; }
+.sq-motion-ready [data-sq-reveal="zoom-out"].is-revealed { animation-name: sq-zoom-out; }
+.sq-motion-ready [data-sq-reveal="blur-in"].is-revealed { animation-name: sq-blur-in; }
 
-/* Staggered children (apply to parent) */
+/* ---- Staggered children (apply to parent) ----
+   Delay is computed from --sq-stagger-i * --sq-stagger-step. Optional preset
+   via data-sq-stagger="fade-up|fade-down|fade-left|fade-right|zoom-in". */
 .sq-stagger > * {
-  animation: sq-fade-up var(--sq-dur-normal) var(--sq-ease) both;
+  animation-name: sq-fade-up;
+  animation-duration: var(--sq-motion-duration, var(--sq-dur-normal));
+  animation-timing-function: var(--sq-motion-ease, var(--sq-ease));
+  animation-fill-mode: both;
+  animation-delay: calc(var(--sq-stagger-i, 0) * var(--sq-stagger-step));
 }
-.sq-stagger > *:nth-child(1) { animation-delay: 0ms; }
-.sq-stagger > *:nth-child(2) { animation-delay: 60ms; }
-.sq-stagger > *:nth-child(3) { animation-delay: 120ms; }
-.sq-stagger > *:nth-child(4) { animation-delay: 180ms; }
-.sq-stagger > *:nth-child(5) { animation-delay: 240ms; }
-.sq-stagger > *:nth-child(6) { animation-delay: 300ms; }
-.sq-stagger > *:nth-child(n+7) { animation-delay: 360ms; }
+.sq-stagger > *:nth-child(1) { --sq-stagger-i: 0; }
+.sq-stagger > *:nth-child(2) { --sq-stagger-i: 1; }
+.sq-stagger > *:nth-child(3) { --sq-stagger-i: 2; }
+.sq-stagger > *:nth-child(4) { --sq-stagger-i: 3; }
+.sq-stagger > *:nth-child(5) { --sq-stagger-i: 4; }
+.sq-stagger > *:nth-child(6) { --sq-stagger-i: 5; }
+.sq-stagger > *:nth-child(7) { --sq-stagger-i: 6; }
+.sq-stagger > *:nth-child(8) { --sq-stagger-i: 7; }
+.sq-stagger > *:nth-child(n+9) { --sq-stagger-i: 8; }
+.sq-stagger[data-sq-stagger="fade-down"] > * { animation-name: sq-fade-down; }
+.sq-stagger[data-sq-stagger="fade-left"] > * { animation-name: sq-fade-left; }
+.sq-stagger[data-sq-stagger="fade-right"] > * { animation-name: sq-fade-right; }
+.sq-stagger[data-sq-stagger="zoom-in"] > * { animation-name: sq-zoom-in; }
 
-/* Soft pulse for live indicators */
-@keyframes sq-soft-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.5; }
-}
+/* ---- Attention cues ---- */
+.sq-pop { animation: sq-pop var(--sq-dur-normal) var(--sq-ease-spring) both; }
+.sq-shake { animation: sq-shake var(--sq-dur-slow) linear both; }
 .sq-live { animation: sq-soft-pulse 2s var(--sq-ease) infinite; }
 
-/* Animated gauge fill (driven by JS setting width) already transitions in data.css */
-
-/* Hover lift utility (for interactive rows) */
+/* ---- Interaction utilities ---- */
 .sq-row-hover { transition: background-color var(--sq-dur-fast) var(--sq-ease); }
 .sq-row-hover:hover { background: var(--sq-hover); }
+
+.sq-hover-lift { transition: transform var(--sq-dur-fast) var(--sq-ease); }
+.sq-hover-lift:hover { transform: translateY(var(--sq-motion-lift)); }
+
+/* ---- Shared micro-interaction primitives used by component CSS ----
+   Small icon pop used on copy success, accent markers and state changes. */
+@keyframes sq-icon-pop {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(var(--sq-motion-icon-scale)); }
+}
+
+/* Icon nudge on hover for controls that own an inline SVG. */
+.sq-btn .sq-icon,
+.sq-iconbtn .sq-icon,
+.sq-seg__btn .sq-icon,
+.sq-search .sq-icon,
+.sq-sidebar-toggle .sq-icon,
+.sq-theme-toggle .sq-icon,
+.sq-nav__more .sq-icon,
+.sq-nav__item .sq-icon,
+.sq-nav__menu-item .sq-icon,
+.sq-menu__item .sq-icon,
+.sq-code__copy .sq-icon,
+.sq-dialog__close .sq-icon,
+.sq-toast__dismiss .sq-icon,
+.sq-tag__dismiss .sq-icon,
+.sq-alert__dismiss .sq-icon {
+  transition: transform var(--sq-dur-fast) var(--sq-ease),
+              color var(--sq-dur-fast) var(--sq-ease),
+              opacity var(--sq-dur-fast) var(--sq-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sq-btn:hover:not(:disabled) .sq-icon,
+  .sq-iconbtn:hover:not(:disabled) .sq-icon,
+  .sq-seg__btn:hover:not(:disabled) .sq-icon,
+  .sq-search:hover:not(:disabled) .sq-icon,
+  .sq-sidebar-toggle:hover:not(:disabled) .sq-icon,
+  .sq-nav__more:hover:not(:disabled) .sq-icon,
+  .sq-menu__item:hover .sq-icon,
+  .sq-code__copy:hover .sq-icon {
+    transform: scale(var(--sq-motion-icon-scale));
+  }
+
+  .sq-dialog__close:hover .sq-icon,
+  .sq-toast__dismiss:hover .sq-icon,
+  .sq-tag__dismiss:hover .sq-icon,
+  .sq-alert__dismiss:hover .sq-icon {
+    transform: scale(var(--sq-motion-icon-scale)) rotate(var(--sq-motion-rotate));
+  }
+
+  .sq-btn:hover:not(:disabled) .sq-icon--brand,
+  .sq-iconbtn:hover:not(:disabled) .sq-icon--brand {
+    color: var(--sq-brand);
+  }
+
+  .sq-theme-toggle:hover .sq-icon,
+  .sq-theme-toggle:focus-visible .sq-icon {
+    transform: rotate(var(--sq-motion-rotate-sm)) scale(var(--sq-motion-icon-scale));
+  }
+}
+
+.sq-btn:active:not(:disabled) .sq-icon,
+.sq-iconbtn:active:not(:disabled) .sq-icon,
+.sq-seg__btn:active:not(:disabled) .sq-icon,
+.sq-search:active:not(:disabled) .sq-icon,
+.sq-sidebar-toggle:active:not(:disabled) .sq-icon,
+.sq-nav__more:active:not(:disabled) .sq-icon {
+  transform: scale(var(--sq-motion-press-scale-sm));
+}
+
+/* ---- Reduced motion ----
+   base.css shortens every animation and transition to 0.001ms. Delays are
+   zeroed here so a staggered or revealed element never waits in a hidden
+   state, and hover transforms stay put. */
+@media (prefers-reduced-motion: reduce) {
+  .sq-motion-ready [data-sq-reveal],
+  .sq-motion-ready [data-sq-reveal]:not(.is-revealed) { opacity: 1; }
+  .sq-motion-ready [data-sq-reveal].is-revealed,
+  .sq-stagger > *,
+  .sq-bars__col,
+  .sq-chart__col,
+  .sq-table tbody tr {
+    animation-delay: 0ms !important;
+  }
+  .sq-hover-lift:hover,
+  .sq-btn:hover:not(:disabled),
+  .sq-iconbtn:hover:not(:disabled),
+  .sq-seg__btn:hover:not(:disabled),
+  .sq-search:hover:not(:disabled),
+  .sq-sidebar-toggle:hover:not(:disabled),
+  .sq-theme-toggle:hover:not(:disabled),
+  .sq-nav__more:hover:not(:disabled),
+  [data-sq-copy]:hover,
+  .sq-btn:active:not(:disabled),
+  .sq-iconbtn:active:not(:disabled),
+  .sq-seg__btn:active:not(:disabled),
+  .sq-search:active:not(:disabled),
+  .sq-sidebar-toggle:active:not(:disabled),
+  .sq-theme-toggle:active:not(:disabled),
+  .sq-nav__more:active:not(:disabled),
+  [data-sq-copy]:active,
+  .sq-nav__item:hover,
+  .sq-nav__item:active,
+  .sq-nav__item:hover .sq-icon,
+  .sq-aside__brand:hover .sq-aside__brand-mark,
+  .sq-nav__menu-item:active,
+  .sq-menu__item:active,
+  .sq-tabs__tab:active:not(:disabled),
+  .sq-accordion__trigger:active,
+  .sq-dialog__close:active,
+  .sq-toast__dismiss:active,
+  .sq-alert__dismiss:active,
+  .sq-tag__dismiss:active,
+  .sq-pagination__btn:hover:not(:disabled),
+  .sq-pagination__btn:active:not(:disabled),
+  .sq-table__sort:active,
+  .sq-tree__toggle:active,
+  .sq-topbar__crumb:active,
+  .sq-breadcrumb__item:active,
+  .sq-code__copy:active,
+  .sq-checkbox:active:not(:disabled),
+  .sq-radio:active:not(:disabled) { transform: none; }
+  .sq-btn:hover:not(:disabled) .sq-icon,
+  .sq-iconbtn:hover:not(:disabled) .sq-icon,
+  .sq-seg__btn:hover:not(:disabled) .sq-icon,
+  .sq-search:hover:not(:disabled) .sq-icon,
+  .sq-sidebar-toggle:hover:not(:disabled) .sq-icon,
+  .sq-nav__more:hover:not(:disabled) .sq-icon,
+  .sq-menu__item:hover .sq-icon,
+  .sq-code__copy:hover .sq-icon,
+  .sq-dialog__close:hover .sq-icon,
+  .sq-toast__dismiss:hover .sq-icon,
+  .sq-tag__dismiss:hover .sq-icon,
+  .sq-alert__dismiss:hover .sq-icon,
+  .sq-theme-toggle:hover .sq-icon,
+  .sq-theme-toggle:focus-visible .sq-icon,
+  .sq-btn:active:not(:disabled) .sq-icon,
+  .sq-iconbtn:active:not(:disabled) .sq-icon,
+  .sq-seg__btn:active:not(:disabled) .sq-icon,
+  .sq-search:active:not(:disabled) .sq-icon,
+  .sq-sidebar-toggle:active:not(:disabled) .sq-icon,
+  .sq-nav__more:active:not(:disabled) .sq-icon { transform: none; }
+}
 
 /* Skeleton shimmer lives in feedback.css: it is a loading state, not ambient
    motion, and keeping one definition avoids modifier overrides by import order. */

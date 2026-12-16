@@ -7,30 +7,20 @@
   <meta name="theme-color" content="#101115" />
   <meta name="description" content="Octra Validator Tools - deploy, migrate and manage Octra validators" />
   <title>Octra Validator Tools</title>
-  <script>
-    /* Synteq theme boot - must run before the stylesheet paints (no flash of the wrong theme). */
-    (function () {
-      try {
-        var s = localStorage.getItem('sq-theme');
-        var t = s || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
-        var r = document.documentElement;
-        r.setAttribute('data-theme', t);
-        r.className = (r.className.replace(/\btheme-\S+/g, '') + ' theme-' + t).trim();
-      } catch (e) {}
-    })();
-  </script>
+  <script src="assets/js/theme-boot.js?v=2.7.0"></script>
   <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2.2.1" />
-  <link rel="stylesheet" href="assets/css/synteq-ui.css?v=2.3.0" />
+  <link rel="stylesheet" href="assets/css/synteq-ui.css?v=2.7.0" />
   <link rel="stylesheet" href="styles.css?v=2.2.4" />
 </head>
 <body>
+  <a class="sq-skip-link" href="#main-content">Skip to main content</a>
 
 <div class="sq-app" id="app">
 
   <!-- --------------- NAVIGATION DOCK --------------- -->
   <aside class="sq-aside" aria-label="Primary navigation" id="sidebar">
     <a href="#console" class="sq-aside__brand" id="aside-brand"
-       aria-label="Validator Management System" title="Validator Management System">
+       aria-label="Octra Validator Tools" title="Validator Management System">
       <span class="sq-aside__brand-mark" aria-hidden="true">
         <svg width="20" height="20" viewBox="0 0 50 50" fill="none">
           <circle cx="25" cy="25" r="21" stroke="currentColor" stroke-width="7.5" />
@@ -110,11 +100,11 @@
     </div>
   </header>
 
-  <main class="sq-main" aria-label="Validator Management System">
+  <main class="sq-main" aria-label="Octra Validator Tools">
     <div class="sq-content sq-scroll" id="main-content">
 
       <!-- ---------- 1. CONSOLE ---------- -->
-      <section class="sq-section sq-section--compact sq-fade-up" id="console" aria-label="Validator Management System">
+      <section class="sq-section sq-section--compact sq-fade-up" id="console" aria-label="Octra Validator Tools">
 
         <div class="mc-hero">
           <div class="mc-hero__main">
@@ -1223,7 +1213,8 @@
   </div>
 </div>
 
-<script src="assets/js/synteq-ui.js?v=2.3.0"></script>
+<script src="assets/icons/synteq-icons.js"></script>
+<script src="assets/js/synteq-ui.js?v=2.7.0"></script>
   <script src="app.js?v=3.1.2"></script>
 </body>
 </html>

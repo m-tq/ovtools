@@ -16,9 +16,10 @@
  *  - Code block gutter + copy button
  *  - Topbar scroll-shadow
  *  - Reduced-motion guard on all animations
- *  - Stagger mount trigger (IntersectionObserver)
- *  - replayAnimation() - restart a mount animation on demand (WAAPI, reduced-
- *    motion aware) for "replay" demos and success feedback
+ *  - Custom motion engine: animate(), animateAll(), stagger(), transitionView(),
+ *    registerMotion(), scroll reveal [data-sq-reveal], stagger mount [data-sq-stagger]
+ *  - replayAnimation() - backwards-compatible alias for animate() (WAAPI,
+ *    reduced-motion aware) for "replay" demos and success feedback
  *  - Nav scroll + scroll-spy (BoundingClientRect-based, works inside
  *    any scrollable .sq-content container)
  *  - Clipboard copy buttons [data-sq-copy]
@@ -35,7 +36,9 @@
 
   const RIPPLE_SELECTOR =
     '.sq-btn, .sq-iconbtn, .sq-seg__btn, .sq-search, .sq-sidebar-toggle, ' +
-    '.sq-theme-toggle, .sq-nav__more, [data-sq-copy]';
+    '.sq-theme-toggle, .sq-nav__more, [data-sq-copy], .sq-nav__item, ' +
+    '.sq-nav__menu-item, .sq-menu__item, .sq-pagination__btn, .sq-code__copy, ' +
+    '.sq-dialog__close, .sq-toast__dismiss, .sq-alert__dismiss, .sq-tag__dismiss';
 
   function spawnClickRipple(control, clientX, clientY) {
     if (!control || control.disabled || control.getAttribute('aria-disabled') === 'true') return;
@@ -200,8 +203,10 @@
 
   function initGauges() {
     $$('[data-sq-gauge]').forEach(function (track) {
+      if (track.__sqGaugeReady) return;
       const fill = track.querySelector('.sq-gauge__fill');
       if (!fill) return;
+      track.__sqGaugeReady = true;
       const pct = parseFloat(track.getAttribute('data-sq-gauge')) || 0;
       renderGauge(fill, pct);
     });
@@ -220,6 +225,10 @@
     if (!stageEl) return;
     opts = opts || {};
     samples = samples || [];
+
+    var motion = readMotionTokens();
+    var reduced = prefersReduced();
+    var barStep = Math.max(8, Math.round(motion.stagger / 3));
 
     var minCols = Math.max(0, opts.minCols || 0);
     var padCols = Math.max(0, minCols - samples.length);
@@ -253,6 +262,7 @@
       var outPct = Math.max(0, Math.min(100, pair[1] || 0));
       var col = document.createElement('div');
       col.className = 'sq-bars__col';
+      if (!reduced) col.style.animationDelay = (idx * barStep) + 'ms';
 
       var offset = samples.length - idx;                       // 1 = newest
       var label = opts.stepSec
@@ -281,6 +291,32 @@
      sparkEl  : SVG element with class .sq-spark
      values   : Array of numbers (raw values, auto-scaled)
      ====================================================== */
+  function animateSparklineLine(line) {
+    if (prefersReduced() || !line || typeof line.animate !== 'function' || typeof line.getTotalLength !== 'function') return;
+    var len = 0;
+    try { len = line.getTotalLength(); } catch (e) { return; }
+    if (!len) return;
+    var tokens = readMotionTokens();
+    line.style.strokeDasharray = String(len);
+    line.style.strokeDashoffset = String(len);
+    var anim = line.animate(
+      [{ strokeDashoffset: len }, { strokeDashoffset: 0 }],
+      { duration: tokens.slow, easing: tokens.ease, fill: 'both' }
+    );
+    var cleanup = function () {
+      line.style.strokeDasharray = '';
+      line.style.strokeDashoffset = '';
+    };
+    if (anim && anim.finished && typeof anim.finished.then === 'function') {
+      anim.finished.then(function () {
+        if (typeof anim.cancel === 'function') anim.cancel();
+        cleanup();
+      }).catch(cleanup);
+    } else {
+      cleanup();
+    }
+  }
+
   function renderSparkline(sparkEl, values) {
     if (!sparkEl) return;
     if (!values || values.length < 2) {
@@ -332,6 +368,7 @@
     line.setAttribute('class', 'sq-spark__line');
     line.setAttribute('points', pts);
     sparkEl.appendChild(line);
+    animateSparklineLine(line);
 
     // Latest-point dot
     const lastIdx = values.length - 1;
@@ -411,11 +448,506 @@
      ====================================================== */
   function initScrollShadow() {
     $$('.sq-content').forEach(function (content) {
+      if (content.__sqScrollShadowBound) return;
       var topbar = $('.sq-topbar');
       if (!topbar) return;
-      content.addEventListener('scroll', function () {
-        topbar.classList.toggle('is-scrolled', content.scrollTop > 4);
-      }, { passive: true });
+      content.__sqScrollShadowBound = true;
+      var sync = function () { topbar.classList.toggle('is-scrolled', content.scrollTop > 4); };
+      content.addEventListener('scroll', sync, { passive: true });
+      sync();
+    });
+  }
+
+  /* ======================================================
+     CUSTOM MOTION ENGINE
+     - animate(el, presetOrOpts)   WAAPI preset animation (reduced-motion aware)
+     - animateAll(targets, opts)   animate a list with automatic stagger
+     - stagger(container, opts)    animate direct children in sequence
+     - registerMotion(name, def)   add a custom WAAPI preset at runtime
+     - initReveal(scope)           scroll reveal for [data-sq-reveal]
+     - replayAnimation(el, opts)   backwards-compatible alias for animate()
+     All presets read their duration/distance/easing from tokens.css.
+     ====================================================== */
+  function readMotionTokens() {
+    var defaults = {
+      ease: 'cubic-bezier(0.16, 1, 0.3, 1)',
+      easeOut: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      easeIn: 'cubic-bezier(0.7, 0, 0.84, 0)',
+      easeSpring: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+      instant: 120,
+      fast: 180,
+      normal: 280,
+      slow: 420,
+      slower: 720,
+      stagger: 60,
+      distance: 8,
+      distanceSm: 4,
+      lift: -2,
+      liftSm: -1,
+      pressScale: 0.97,
+      pressScaleSm: 0.92,
+      iconScale: 1.08,
+      scale: 0.96,
+      scaleLg: 1.04,
+      blur: 6,
+      pageDistance: 28,
+      pageScale: 0.985
+    };
+    if (typeof getComputedStyle === 'undefined' || typeof document === 'undefined') return defaults;
+
+    var cs = getComputedStyle(document.documentElement);
+    var read = function (prop) {
+      return (cs.getPropertyValue(prop) || '').trim();
+    };
+    var ms = function (prop, fallback) {
+      var raw = read(prop);
+      if (!raw) return fallback;
+      var n = parseFloat(raw);
+      if (!isFinite(n)) return fallback;
+      if (/\dms\s*$/i.test(raw)) return n;
+      if (/\d(?:\.\d+)?s\s*$/i.test(raw)) return n * 1000;
+      return n;
+    };
+    var num = function (prop, fallback) {
+      var n = parseFloat(read(prop));
+      return isFinite(n) ? n : fallback;
+    };
+
+    return {
+      ease: read('--sq-ease') || defaults.ease,
+      easeOut: read('--sq-ease-out') || defaults.easeOut,
+      easeIn: read('--sq-ease-in') || defaults.easeIn,
+      easeSpring: read('--sq-ease-spring') || defaults.easeSpring,
+      instant: ms('--sq-dur-instant', defaults.instant),
+      fast: ms('--sq-dur-fast', defaults.fast),
+      normal: ms('--sq-dur-normal', defaults.normal),
+      slow: ms('--sq-dur-slow', defaults.slow),
+      slower: ms('--sq-dur-slower', defaults.slower),
+      stagger: ms('--sq-stagger-step', defaults.stagger),
+      distance: num('--sq-motion-distance', defaults.distance),
+      distanceSm: num('--sq-motion-distance-sm', defaults.distanceSm),
+      lift: num('--sq-motion-lift', defaults.lift),
+      liftSm: num('--sq-motion-lift-sm', defaults.liftSm),
+      pressScale: num('--sq-motion-press-scale', defaults.pressScale),
+      pressScaleSm: num('--sq-motion-press-scale-sm', defaults.pressScaleSm),
+      iconScale: num('--sq-motion-icon-scale', defaults.iconScale),
+      scale: num('--sq-motion-scale', defaults.scale),
+      scaleLg: num('--sq-motion-scale-lg', defaults.scaleLg),
+      blur: num('--sq-motion-blur', defaults.blur),
+      pageDistance: num('--sq-motion-page-distance', defaults.pageDistance),
+      pageScale: num('--sq-motion-page-scale', defaults.pageScale)
+    };
+  }
+
+  var MOTION_PRESETS = {
+    'fade-up': {
+      kind: 'entrance', duration: 'normal', easing: 'ease',
+      frames: function (t) {
+        return [
+          { opacity: 0, transform: 'translateY(' + t.distance + 'px)' },
+          { opacity: 1, transform: 'translateY(0)' }
+        ];
+      }
+    },
+    'fade-down': {
+      kind: 'entrance', duration: 'normal', easing: 'ease',
+      frames: function (t) {
+        return [
+          { opacity: 0, transform: 'translateY(-' + t.distance + 'px)' },
+          { opacity: 1, transform: 'translateY(0)' }
+        ];
+      }
+    },
+    'fade-left': {
+      kind: 'entrance', duration: 'normal', easing: 'ease',
+      frames: function (t) {
+        return [
+          { opacity: 0, transform: 'translateX(' + t.distance + 'px)' },
+          { opacity: 1, transform: 'translateX(0)' }
+        ];
+      }
+    },
+    'fade-right': {
+      kind: 'entrance', duration: 'normal', easing: 'ease',
+      frames: function (t) {
+        return [
+          { opacity: 0, transform: 'translateX(-' + t.distance + 'px)' },
+          { opacity: 1, transform: 'translateX(0)' }
+        ];
+      }
+    },
+    'fade-in': {
+      kind: 'entrance', duration: 'normal', easing: 'ease',
+      frames: [{ opacity: 0 }, { opacity: 1 }]
+    },
+    'zoom-in': {
+      kind: 'entrance', duration: 'normal', easing: 'ease',
+      frames: function (t) {
+        return [
+          { opacity: 0, transform: 'scale(' + t.scale + ')' },
+          { opacity: 1, transform: 'scale(1)' }
+        ];
+      }
+    },
+    'zoom-out': {
+      kind: 'entrance', duration: 'normal', easing: 'ease',
+      frames: function (t) {
+        return [
+          { opacity: 0, transform: 'scale(' + t.scaleLg + ')' },
+          { opacity: 1, transform: 'scale(1)' }
+        ];
+      }
+    },
+    'blur-in': {
+      kind: 'entrance', duration: 'normal', easing: 'ease',
+      frames: function (t) {
+        return [
+          { opacity: 0, filter: 'blur(' + t.blur + 'px)' },
+          { opacity: 1, filter: 'blur(0)' }
+        ];
+      }
+    },
+    'pop': {
+      kind: 'attention', duration: 'normal', easing: 'easeSpring',
+      frames: function (t) {
+        return [
+          { transform: 'scale(1)', offset: 0 },
+          { transform: 'scale(' + t.scaleLg + ')', offset: 0.45 },
+          { transform: 'scale(1)', offset: 1 }
+        ];
+      }
+    },
+    'shake': {
+      kind: 'attention', duration: 'slow', easing: 'linear',
+      frames: function (t) {
+        var d = t.distanceSm;
+        return [
+          { transform: 'translateX(0)', offset: 0 },
+          { transform: 'translateX(-' + d + 'px)', offset: 0.2 },
+          { transform: 'translateX(' + d + 'px)', offset: 0.4 },
+          { transform: 'translateX(-' + (d / 2) + 'px)', offset: 0.6 },
+          { transform: 'translateX(' + (d / 2) + 'px)', offset: 0.8 },
+          { transform: 'translateX(0)', offset: 1 }
+        ];
+      }
+    },
+    'pulse': {
+      kind: 'attention', duration: 'slower', easing: 'ease', iterations: 2,
+      frames: [{ opacity: 1 }, { opacity: 0.5 }, { opacity: 1 }]
+    }
+  };
+
+  // 'fade' is the legacy replayAnimation alias and reads most naturally at
+  // runtime; map it onto the same preset as fade-in.
+  function canonicalMotionName(name) {
+    if (!name || name === 'fade') return name === 'fade' ? 'fade-in' : 'fade-up';
+    return name;
+  }
+
+  function getMotionPreset(name) {
+    var key = canonicalMotionName(name);
+    return MOTION_PRESETS[key] ? { name: key, def: MOTION_PRESETS[key] } : { name: 'fade-up', def: MOTION_PRESETS['fade-up'] };
+  }
+
+  function resolveMotionEasing(value, tokens) {
+    if (!value) return tokens.ease;
+    return typeof tokens[value] === 'string' ? tokens[value] : value;
+  }
+
+  function resolveMotionDuration(value, tokens) {
+    if (typeof value === 'number') return value;
+    if (value && typeof tokens[value] === 'number') return tokens[value];
+    return tokens.normal;
+  }
+
+  function registerMotion(name, def) {
+    if (!name || !/^[a-z][a-z0-9-]*$/.test(name)) {
+      throw new Error('[SynteqUI] Invalid motion name: ' + name);
+    }
+    if (!def || (typeof def.frames !== 'function' && !Array.isArray(def.frames))) {
+      throw new Error('[SynteqUI] Motion "' + name + '" requires a frames array or function');
+    }
+    MOTION_PRESETS[name] = {
+      kind: def.kind === 'attention' ? 'attention' : 'entrance',
+      duration: def.duration,
+      easing: def.easing,
+      iterations: def.iterations,
+      frames: def.frames
+    };
+    return name;
+  }
+
+  var PRESET_CLASSES = {
+    'fade-up': 'sq-fade-up',
+    'fade-down': 'sq-fade-down',
+    'fade-left': 'sq-fade-left',
+    'fade-right': 'sq-fade-right',
+    'fade-in': 'sq-fade-in',
+    'zoom-in': 'sq-zoom-in',
+    'zoom-out': 'sq-zoom-out',
+    'blur-in': 'sq-blur-in',
+    'pop': 'sq-pop',
+    'shake': 'sq-shake'
+  };
+
+  function restartCssPreset(el, presetName, opts) {
+    var cls = PRESET_CLASSES[presetName];
+    if (!cls) return null;
+    Object.keys(PRESET_CLASSES).forEach(function (key) {
+      el.classList.remove(PRESET_CLASSES[key]);
+    });
+    if (opts && opts.delay) el.style.animationDelay = opts.delay + 'ms';
+    else el.style.removeProperty('animation-delay');
+    void el.offsetWidth;
+    el.classList.add(cls);
+    var done = function () {
+      el.classList.remove(cls);
+      el.style.removeProperty('animation-delay');
+      el.removeEventListener('animationend', done);
+    };
+    el.addEventListener('animationend', done);
+    return null;
+  }
+
+  function animate(target, presetOrOpts) {
+    var el = typeof target === 'string' ? $(target) : target;
+    if (!el) return null;
+
+    var opts = typeof presetOrOpts === 'string' ? { preset: presetOrOpts } : (presetOrOpts || {});
+    var tokens = readMotionTokens();
+    var found = getMotionPreset(opts.preset);
+    var def = found.def;
+    var presetName = found.name;
+    var reduced = prefersReduced() && !opts.force;
+    var kind = def.kind === 'attention' ? 'attention' : 'entrance';
+
+    // A user-requested replay must always be visible. Under reduced motion we
+    // drop movement and keep a short opacity response instead of the 0.001ms
+    // CSS guard turning the replay into "nothing happened".
+    var frames;
+    if (reduced) {
+      frames = kind === 'attention'
+        ? [{ opacity: 1 }, { opacity: 0.65 }, { opacity: 1 }]
+        : [{ opacity: 0 }, { opacity: 1 }];
+    } else {
+      frames = typeof def.frames === 'function' ? def.frames(tokens) : def.frames;
+    }
+
+    var duration = opts.duration != null ? opts.duration
+      : (reduced ? tokens.instant : resolveMotionDuration(def.duration, tokens));
+    var easing = opts.easing || (reduced ? tokens.ease : resolveMotionEasing(def.easing, tokens));
+    var delay = opts.delay || 0;
+    var iterations = opts.iterations != null ? opts.iterations : (def.iterations || 1);
+
+    if (typeof el.animate !== 'function') {
+      return reduced ? null : restartCssPreset(el, presetName, { delay: delay });
+    }
+
+    if (typeof el.getAnimations === 'function') {
+      el.getAnimations().forEach(function (anim) { anim.cancel(); });
+    }
+
+    var animation;
+    try {
+      animation = el.animate(frames, {
+        duration: duration,
+        delay: delay,
+        easing: easing,
+        iterations: iterations,
+        direction: opts.direction || 'normal',
+        fill: opts.fill || 'both'
+      });
+    } catch (e) {
+      return null;
+    }
+
+    if (animation && animation.finished && typeof animation.finished.then === 'function') {
+      animation.finished.then(function () {
+        el.dispatchEvent(new CustomEvent('sq:motionend', {
+          bubbles: true,
+          detail: { preset: presetName }
+        }));
+      }).catch(function () {});
+    }
+    return animation;
+  }
+
+  function replayAnimation(el, opts) {
+    return animate(el, opts || {});
+  }
+
+  function animateAll(targets, presetOrOpts) {
+    var els;
+    if (typeof targets === 'string') els = $$(targets);
+    else if (targets && targets.nodeType === 1) els = [targets];
+    else els = Array.prototype.slice.call(targets || []);
+
+    var opts = typeof presetOrOpts === 'string' ? { preset: presetOrOpts } : (presetOrOpts || {});
+    var tokens = readMotionTokens();
+    var step = opts.stagger != null ? opts.stagger : tokens.stagger;
+    var baseDelay = opts.delay || 0;
+    var results = [];
+
+    els.forEach(function (el, i) {
+      var itemOpts = {};
+      Object.keys(opts).forEach(function (key) { itemOpts[key] = opts[key]; });
+      itemOpts.delay = baseDelay + i * step;
+      delete itemOpts.stagger;
+      var anim = animate(el, itemOpts);
+      if (anim) results.push(anim);
+    });
+    return results;
+  }
+
+  function stagger(container, presetOrOpts) {
+    var root = typeof container === 'string' ? $(container) : container;
+    if (!root) return [];
+    return animateAll(Array.prototype.slice.call(root.children || []), presetOrOpts);
+  }
+
+  /* ---- Page / view transition ----
+     Animate one view out and the next view in with a directional transform.
+     opts:
+       direction: 'forward' | 'back' | 'left' | 'right' | 'up' | 'down'
+                  (forward/left exits left; back/right exits right; up/down are vertical)
+       distance, scale, outDuration, inDuration, easeOut, easeIn, force
+     Returns a Promise<boolean>; rapid calls supersede older transitions.
+     Dispatches sq:viewleave on the outgoing view and sq:viewenter on the
+     incoming view after it is revealed. */
+  var viewTransitionSeq = 0;
+
+  function transitionView(fromEl, toEl, opts) {
+    opts = opts || {};
+    if (!toEl) return Promise.resolve(false);
+    if (!fromEl || fromEl === toEl) {
+      if (fromEl) fromEl.hidden = true;
+      toEl.hidden = false;
+      return Promise.resolve(true);
+    }
+
+    var seq = ++viewTransitionSeq;
+    [fromEl, toEl].forEach(function (el) {
+      if (typeof el.getAnimations === 'function') {
+        el.getAnimations().forEach(function (anim) { anim.cancel(); });
+      }
+    });
+
+    var direction = opts.direction || 'forward';
+    var eventDetail = { from: fromEl.id || null, to: toEl.id || null, direction: direction };
+    var reduced = prefersReduced() && !opts.force;
+
+    if (reduced || typeof fromEl.animate !== 'function' || typeof toEl.animate !== 'function') {
+      fromEl.hidden = true;
+      toEl.hidden = false;
+      fromEl.dispatchEvent(new CustomEvent('sq:viewleave', { bubbles: true, detail: Object.assign({}, eventDetail, { reduced: true }) }));
+      toEl.dispatchEvent(new CustomEvent('sq:viewenter', { bubbles: true, detail: Object.assign({}, eventDetail, { reduced: true }) }));
+      return Promise.resolve(true);
+    }
+
+    var tokens = readMotionTokens();
+    var vertical = direction === 'up' || direction === 'down';
+    var positive = direction === 'back' || direction === 'right' || direction === 'down';
+    var sign = positive ? 1 : -1;
+    var distance = opts.distance != null ? opts.distance : tokens.pageDistance;
+    var scale = opts.scale != null ? opts.scale : tokens.pageScale;
+    var outDur = Math.max(0, opts.outDuration != null ? opts.outDuration : tokens.fast);
+    var inDur = Math.max(0, opts.inDuration != null ? opts.inDuration : tokens.normal);
+    var outEase = opts.easeOut || tokens.easeIn;
+    var inEase = opts.easeIn || tokens.easeOut;
+
+    function frame(offset, s, opacity) {
+      return {
+        opacity: opacity,
+        transform: 'translate3d(' + (vertical ? 0 : offset) + 'px, ' + (vertical ? offset : 0) + 'px, 0) scale(' + s + ')'
+      };
+    }
+
+    fromEl.dispatchEvent(new CustomEvent('sq:viewleave', { bubbles: true, detail: eventDetail }));
+    var outAnim = fromEl.animate(
+      [frame(0, 1, 1), frame(sign * distance, scale, 0)],
+      { duration: outDur, easing: outEase, fill: 'both' }
+    );
+
+    return outAnim.finished.then(function () {
+      if (seq !== viewTransitionSeq) return false;
+      fromEl.hidden = true;
+      if (typeof outAnim.cancel === 'function') outAnim.cancel();
+      toEl.hidden = false;
+      toEl.dispatchEvent(new CustomEvent('sq:viewenter', { bubbles: true, detail: eventDetail }));
+      var inAnim = toEl.animate(
+        [frame(-sign * distance, scale, 0), frame(0, 1, 1)],
+        { duration: inDur, easing: inEase, fill: 'both' }
+      );
+      return inAnim.finished.then(function () {
+        if (typeof inAnim.cancel === 'function') inAnim.cancel();
+        return seq === viewTransitionSeq;
+      });
+    }).catch(function () {
+      return false;
+    });
+  }
+
+  /* ---- Scroll reveal ----
+     Progressive enhancement: [data-sq-reveal] stays visible without JS. When
+     the runtime starts it adds .sq-motion-ready to <html> and .is-revealed as
+     each element intersects. Reduced motion reveals everything immediately. */
+  var revealObserver = null;
+
+  function revealElement(el) {
+    if (!el || el.classList.contains('is-revealed')) return;
+    el.classList.add('is-revealed');
+    el.dispatchEvent(new CustomEvent('sq:reveal', { bubbles: true }));
+  }
+
+  function reveal(target) {
+    var els;
+    if (typeof target === 'string') els = $$(target);
+    else if (target && target.nodeType === 1) els = [target];
+    else els = Array.prototype.slice.call(target || []);
+    els.forEach(revealElement);
+  }
+
+  function getRevealObserver() {
+    if (revealObserver) return revealObserver;
+    if (typeof IntersectionObserver === 'undefined') return null;
+    revealObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          revealElement(entry.target);
+          revealObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.1 });
+    return revealObserver;
+  }
+
+  function initReveal(scope) {
+    var root = typeof scope === 'string' ? $(scope) : (scope || document);
+    if (!root) return;
+
+    var els = (root.nodeType === 1 && root.matches && root.matches('[data-sq-reveal]')) ? [root] : [];
+    els = els.concat($$('[data-sq-reveal]', root));
+    if (!els.length) return;
+
+    document.documentElement.classList.add('sq-motion-ready');
+    if (prefersReduced()) {
+      els.forEach(revealElement);
+      return;
+    }
+    var io = getRevealObserver();
+    if (!io) {
+      els.forEach(revealElement);
+      return;
+    }
+
+    els.forEach(function (el) {
+      if (el.__sqRevealBound) return;
+      el.__sqRevealBound = true;
+      var delay = el.getAttribute('data-sq-reveal-delay');
+      if (delay) {
+        el.style.setProperty('--sq-reveal-delay', /^\d+$/.test(delay) ? delay + 'ms' : delay);
+      }
+      io.observe(el);
     });
   }
 
@@ -435,59 +967,10 @@
         }
       });
     }, { threshold: 0.1 });
-    $$('[data-sq-stagger]').forEach(function (el) { io.observe(el); });
-  }
-
-  /* ======================================================
-     MOTION  -  replayAnimation(el, opts)
-     Restarts a mount animation on demand and is the only place that decides
-     what reduced-motion means for a *user-requested* replay.
-     opts: { preset: 'fade-up' | 'fade' | 'zoom-in', duration, force }
-     Returns the Animation object (or null when unsupported).
-     ====================================================== */
-  var MOTION_FRAMES = {
-    'fade-up': [
-      { opacity: 0, transform: 'translateY(6px)' },
-      { opacity: 1, transform: 'translateY(0)' }
-    ],
-    'fade': [
-      { opacity: 0 },
-      { opacity: 1 }
-    ],
-    'zoom-in': [
-      { opacity: 0, transform: 'scale(0.96)' },
-      { opacity: 1, transform: 'scale(1)' }
-    ]
-  };
-
-  function replayAnimation(el, opts) {
-    if (!el) return null;
-    opts = opts || {};
-    var preset = MOTION_FRAMES[opts.preset || 'fade-up'] || MOTION_FRAMES['fade-up'];
-    // user-initiated replays must always be visible: when reduced-motion is on
-    // we drop the movement and keep a short cross-fade instead of a 0.001ms
-    // "nothing happened" animation (base.css disables CSS animations entirely).
-    var reduced = prefersReduced() && !opts.force;
-    var frames = reduced ? MOTION_FRAMES.fade : preset;
-    var duration = opts.duration || (reduced ? 120 : 280);
-
-    if (!el.classList.contains('sq-fade-up') && (opts.preset || 'fade-up') === 'fade-up') {
-      el.classList.add('sq-fade-up');
-    }
-
-    if (typeof el.animate !== 'function') {
-      // Legacy fallback: restart the CSS animation through a forced reflow.
-      el.classList.remove('sq-fade-up');
-      void el.offsetWidth;
-      el.classList.add('sq-fade-up');
-      return null;
-    }
-
-    el.getAnimations().forEach(function (anim) { anim.cancel(); });
-    return el.animate(frames, {
-      duration: duration,
-      easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-      fill: 'both'
+    $$('[data-sq-stagger]').forEach(function (el) {
+      if (el.__sqStaggerBound) return;
+      el.__sqStaggerBound = true;
+      io.observe(el);
     });
   }
 
@@ -496,6 +979,8 @@
      ====================================================== */
   function initThemeToggles() {
     $$('[data-sq-toggle-theme]').forEach(function (btn) {
+      if (btn.__sqThemeToggleBound) return;
+      btn.__sqThemeToggleBound = true;
       btn.addEventListener('click', function () { toggleTheme(); });
     });
   }
@@ -887,6 +1372,8 @@
 
   function initProductionControls() {
     $$('[data-sq-toast]').forEach(function (button) {
+      if (button.__sqToastBound) return;
+      button.__sqToastBound = true;
       button.addEventListener('click', function () {
         // data-sq-toast-kind lets markup pick the semantic variant; without it
         // every trigger rendered an identical, untyped toast.
@@ -896,22 +1383,35 @@
       });
     });
     $$('[data-sq-dialog-open]').forEach(function (button) {
+      if (button.__sqDialogOpenBound) return;
+      button.__sqDialogOpenBound = true;
       button.addEventListener('click', function () {
         var dialog = document.getElementById(button.getAttribute('data-sq-dialog-open'));
         if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
       });
     });
     $$('[data-sq-dialog-close]').forEach(function (button) {
+      if (button.__sqDialogCloseBound) return;
+      button.__sqDialogCloseBound = true;
       button.addEventListener('click', function () { var dialog = button.closest('dialog'); if (dialog) dialog.close(); });
     });
-    $$('[data-sq-search-trigger]').forEach(function (button) { button.addEventListener('click', function () { var input = $('[data-sq-search-input]'); if (input) { var dialog = input.closest('dialog'); if (dialog && !dialog.open) dialog.showModal(); input.focus(); input.select && input.select(); } }); });
-    document.addEventListener('keydown', function (event) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        var trigger = $('[data-sq-search-trigger]');
-        if (trigger) { event.preventDefault(); trigger.click(); }
-      }
+    $$('[data-sq-search-trigger]').forEach(function (button) {
+      if (button.__sqSearchTriggerBound) return;
+      button.__sqSearchTriggerBound = true;
+      button.addEventListener('click', function () { var input = $('[data-sq-search-input]'); if (input) { var dialog = input.closest('dialog'); if (dialog && !dialog.open) dialog.showModal(); input.focus(); input.select && input.select(); } });
     });
+    if (!document.__sqShortcutBound) {
+      document.__sqShortcutBound = true;
+      document.addEventListener('keydown', function (event) {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+          var trigger = $('[data-sq-search-trigger]');
+          if (trigger) { event.preventDefault(); trigger.click(); }
+        }
+      });
+    }
     $$('[data-sq-search-input]').forEach(function (input) {
+      if (input.__sqSearchInputBound) return;
+      input.__sqSearchInputBound = true;
       input.addEventListener('input', function () {
         var query = input.value.trim().toLowerCase();
         $$('.sq-command [data-sq-command]').forEach(function (item) { item.hidden = query && !item.textContent.toLowerCase().includes(query); });
@@ -937,6 +1437,8 @@
       }
     });
     $$('[data-sq-command]').forEach(function (item) {
+      if (item.__sqCommandBound) return;
+      item.__sqCommandBound = true;
       item.addEventListener('click', function () {
         var target = item.getAttribute('data-sq-command');
         var dialog = item.closest('dialog');
@@ -1350,6 +1852,10 @@
     }
 
     applyTable(table);
+    table.dispatchEvent(new CustomEvent('sq:sort', {
+      bubbles: true,
+      detail: { column: colIndex, direction: dir === 1 ? 'ascending' : 'descending' }
+    }));
     return true;
   }
 
@@ -1403,7 +1909,14 @@
     var end = size > 0 ? start + size : visible.length;
 
     rows.forEach(function (row) { row.hidden = true; });
-    visible.slice(start, end).forEach(function (row) { row.hidden = false; });
+    var motion = readMotionTokens();
+    var reduced = prefersReduced();
+    var rowStep = Math.max(8, Math.round(motion.stagger / 2));
+    visible.slice(start, end).forEach(function (row, idx) {
+      row.hidden = false;
+      if (!reduced) row.style.animationDelay = (idx * rowStep) + 'ms';
+      else row.style.removeProperty('animation-delay');
+    });
 
     renderTableEmpty(table, visible.length);
     renderTablePagination(table, visible.length, pages, start, end);
@@ -1502,6 +2015,8 @@
   function initTables() {
     $$('[data-sq-table]').forEach(function (table) {
       if (!table.tBodies || !table.tBodies[0]) return;
+      // Re-scan rows so re-rendered/dynamic tbody content is picked up.
+      table.__sqRows = null;
 
       if (table.dataset.sqTableReady !== 'true') {
         table.dataset.sqTableReady = 'true';
@@ -1670,7 +2185,7 @@
       svgEl.addEventListener('mouseleave', hideChartTip);
     }
 
-    drawLineChart(svgEl);
+    drawLineChart(svgEl, true);
 
     if (!renderLineChart.bound) {
       renderLineChart.bound = true;
@@ -1679,14 +2194,61 @@
         clearTimeout(timer);
         timer = setTimeout(function () {
           $$('.sq-chart__svg').forEach(function (el) {
-            if (el.__sqChart) drawLineChart(el);
+            if (el.__sqChart) drawLineChart(el, false);
           });
         }, 120);
       });
     }
   }
 
-  function drawLineChart(svgEl) {
+  function animateChartIn(svgEl) {
+    if (prefersReduced() || !svgEl || typeof svgEl.querySelectorAll !== 'function') return;
+    var tokens = readMotionTokens();
+
+    Array.prototype.forEach.call(svgEl.querySelectorAll('.sq-chart__line'), function (line, index) {
+      if (typeof line.getTotalLength !== 'function' || typeof line.animate !== 'function') return;
+      var len = 0;
+      try { len = line.getTotalLength(); } catch (e) { return; }
+      if (!len) return;
+      var delay = index * Math.round(tokens.normal / 2);
+      line.style.strokeDasharray = String(len);
+      line.style.strokeDashoffset = String(len);
+      var anim = line.animate(
+        [{ strokeDashoffset: len }, { strokeDashoffset: 0 }],
+        { duration: tokens.slow + delay, delay: delay, easing: tokens.ease, fill: 'both' }
+      );
+      var cleanup = function () {
+        line.style.strokeDasharray = '';
+        line.style.strokeDashoffset = '';
+      };
+      if (anim && anim.finished && typeof anim.finished.then === 'function') {
+        anim.finished.then(function () {
+          if (typeof anim.cancel === 'function') anim.cancel();
+          cleanup();
+        }).catch(cleanup);
+      } else {
+        cleanup();
+      }
+    });
+
+    Array.prototype.forEach.call(svgEl.querySelectorAll('.sq-chart__area'), function (area) {
+      if (typeof area.animate !== 'function') return;
+      area.animate(
+        [{ opacity: 0 }, { opacity: 1 }],
+        { duration: tokens.slow, easing: tokens.ease }
+      );
+    });
+
+    Array.prototype.forEach.call(svgEl.querySelectorAll('.sq-chart__dot'), function (dot) {
+      if (typeof dot.animate !== 'function') return;
+      dot.animate(
+        [{ opacity: 0 }, { opacity: 1 }],
+        { duration: tokens.normal, delay: Math.round(tokens.slow / 2), easing: tokens.ease, fill: 'backwards' }
+      );
+    });
+  }
+
+  function drawLineChart(svgEl, animate) {
     var state = svgEl.__sqChart;
     if (!state) return;
 
@@ -1807,6 +2369,7 @@
     };
 
     fillChartLegend(svgEl.closest('.sq-chart'), series);
+    if (animate) animateChartIn(svgEl);
   }
 
   function onLineChartHover(event) {
@@ -1897,9 +2460,14 @@
     colsEl.innerHTML = '';
     colsEl.style.setProperty('--sq-chart-cols', String(count));
 
+    var motion = readMotionTokens();
+    var reduced = prefersReduced();
+    var colStep = Math.max(8, Math.round(motion.stagger / 3));
+
     for (var c = 0; c < count; c++) {
       var col = document.createElement('div');
       col.className = 'sq-chart__col';
+      if (!reduced) col.style.animationDelay = (c * colStep) + 'ms';
       col.setAttribute('data-sq-index', String(c));
       col.setAttribute('data-sq-total', String(totals[c]));
 
@@ -2154,6 +2722,8 @@
 
   function initStepper() {
     $$('[data-sq-stepper]').forEach(function (el) {
+      if (el.dataset.sqStepperReady === 'true') return;
+      el.dataset.sqStepperReady = 'true';
       var declared = parseInt(el.getAttribute('data-sq-step'), 10);
       setStep(el, isNaN(declared) ? 0 : declared);
     });
@@ -2234,16 +2804,204 @@
   }
 
   /* ======================================================
+     ICON INVENTORY (offline module icons/synteq-icons.js)
+     Generated from Icones (https://icones.js.org) collections. No network
+     requests at runtime: icon bodies are local inline SVG fragments.
+     APIs:
+       SynteqUI.icon(name, opts?)      -> inline SVG string
+       SynteqUI.icons.list()           -> metadata list (no bodies)
+       SynteqUI.icons.get(name)        -> full entry (body, id, keywords, ...)
+       SynteqUI.icons.source()         -> collection/license provenance
+       SynteqUI.initIcons(scope?)      -> hydrate [data-sq-icon] slots
+       SynteqUI.registerIconInventory(data)
+     ====================================================== */
+  var ICON_SIZES = { 12: 1, 14: 1, 16: 1, 18: 1, 20: 1, 24: 1, 32: 1 };
+  var ICON_TINTS = { mute: 1, brand: 1, info: 1, ok: 1, warn: 1, err: 1 };
+  var iconInventoryCache = null;
+
+  function escapeIconAttr(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function sanitizeIconBody(body) {
+    // Inventory is trusted build data, but registration is public API: strip
+    // script-capable tags, event handlers and external/style references.
+    return String(body || '')
+      .replace(/<\s*(script|foreignObject|style|iframe|object|embed|use)\b[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+      .replace(/<\s*(script|foreignObject|style|iframe|object|embed|use)\b[^>]*>/gi, '')
+      .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/\s(?:href|xlink:href|style)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  }
+
+  function normalizeIconInventory(data) {
+    if (!data || typeof data !== 'object' || !data.icons || typeof data.icons !== 'object') return null;
+    var out = {
+      schema: data.schema || 1,
+      name: data.name || 'Icon Inventory',
+      width: Number(data.width) || 24,
+      height: Number(data.height) || 24,
+      categories: Array.isArray(data.categories) ? data.categories.slice() : [],
+      source: data.source && typeof data.source === 'object' ? Object.assign({}, data.source) : null,
+      icons: {},
+      __byId: {},
+    };
+    Object.keys(data.icons).forEach(function (name) {
+      var entry = data.icons[name];
+      if (!entry || typeof entry.body !== 'string') return;
+      var cleanName = String(name).trim();
+      if (!cleanName) return;
+      var normalized = {
+        name: cleanName,
+        id: typeof entry.id === 'string' && entry.id ? entry.id : cleanName,
+        category: typeof entry.category === 'string' && entry.category ? entry.category : 'misc',
+        keywords: Array.isArray(entry.keywords) ? entry.keywords.map(String) : [],
+        body: sanitizeIconBody(entry.body),
+      };
+      if (!normalized.body) return;
+      out.icons[cleanName] = normalized;
+      out.__byId[normalized.id] = normalized;
+    });
+    if (!out.categories.length) {
+      var seenCats = {};
+      Object.keys(out.icons).forEach(function (name) {
+        var c = out.icons[name].category;
+        if (!seenCats[c]) { seenCats[c] = 1; out.categories.push(c); }
+      });
+    }
+    return out;
+  }
+
+  function registerIconInventory(data) {
+    var normalized = normalizeIconInventory(data);
+    if (!normalized) return false;
+    iconInventoryCache = normalized;
+    return true;
+  }
+
+  function getIconInventory() {
+    if (iconInventoryCache) return iconInventoryCache;
+    if (global.SynteqIconInventory) {
+      registerIconInventory(global.SynteqIconInventory);
+      return iconInventoryCache;
+    }
+    return null;
+  }
+
+  function resolveIcon(name) {
+    var inv = getIconInventory();
+    if (!inv || !name) return null;
+    var key = String(name).trim();
+    if (!key) return null;
+    if (inv.icons[key]) return inv.icons[key];
+    if (inv.__byId[key]) return inv.__byId[key];
+    if (key.indexOf(':') === -1) {
+      var prefix = inv.source && inv.source.collection;
+      if (prefix && inv.__byId[prefix + ':' + key]) return inv.__byId[prefix + ':' + key];
+    }
+    return null;
+  }
+
+  function iconSVG(name, opts) {
+    opts = opts || {};
+    var inv = getIconInventory();
+    var entry = resolveIcon(name);
+    if (!inv || !entry) return '';
+
+    var size = opts.size == null ? 16 : Number(opts.size);
+    var sizeClass = ICON_SIZES[size] ? ' sq-icon--' + size : ' sq-icon--16';
+    var tint = opts.tint && ICON_TINTS[opts.tint] ? ' sq-icon--' + opts.tint : '';
+    var extra = '';
+    if (opts.className) {
+      String(opts.className).split(/\s+/).forEach(function (cls) {
+        if (/^[a-zA-Z_][\w-]*$/.test(cls)) extra += ' ' + cls;
+      });
+    }
+    var attrs = ' class="sq-icon' + sizeClass + tint + extra + '"' +
+      ' viewBox="0 0 ' + inv.width + ' ' + inv.height + '"';
+    if (opts.label) {
+      attrs += ' role="img" aria-label="' + escapeIconAttr(opts.label) + '"';
+    } else {
+      attrs += ' aria-hidden="true" focusable="false"';
+    }
+    return '<svg' + attrs + '>' + entry.body + '</svg>';
+  }
+
+  function initIcons(scope) {
+    var root = typeof scope === 'string' ? $(scope) : (scope || document);
+    if (!root) return 0;
+    if (!getIconInventory()) return 0;
+    var slots = [];
+    if (root.nodeType === 1 && root.matches && root.matches('[data-sq-icon]')) slots.push(root);
+    slots = slots.concat($$('[data-sq-icon]', root));
+    var mounted = 0;
+    slots.forEach(function (el) {
+      var name = el.getAttribute('data-sq-icon');
+      if (!name) return;
+      var size = el.getAttribute('data-sq-size') || el.getAttribute('data-sq-icon-size') || '16';
+      var tint = el.getAttribute('data-sq-tint') || el.getAttribute('data-sq-icon-tint') || '';
+      var label = el.getAttribute('data-sq-label') || el.getAttribute('aria-label') || '';
+      var decorative = el.getAttribute('aria-hidden') === 'true';
+      var sig = [name, size, tint, label, decorative].join('|');
+      if (el.__sqIconSig === sig && el.firstElementChild && el.firstElementChild.tagName.toLowerCase() === 'svg') return;
+      var markup = iconSVG(name, { size: size, tint: tint });
+      if (!markup) return;
+      el.innerHTML = markup;
+      el.classList.add('sq-icon-slot');
+      el.__sqIconSig = sig;
+      if (label && !decorative) {
+        el.setAttribute('role', 'img');
+        el.setAttribute('aria-label', label);
+      }
+      mounted++;
+    });
+    return mounted;
+  }
+
+  var iconsApi = {
+    render: iconSVG,
+    list: function () {
+      var inv = getIconInventory();
+      if (!inv) return [];
+      return Object.keys(inv.icons).map(function (name) {
+        var e = inv.icons[name];
+        return { name: e.name, id: e.id, category: e.category, keywords: e.keywords.slice() };
+      });
+    },
+    get: function (name) {
+      var e = resolveIcon(name);
+      if (!e) return null;
+      return {
+        name: e.name, id: e.id, category: e.category,
+        keywords: e.keywords.slice(), body: e.body,
+      };
+    },
+    source: function () {
+      var inv = getIconInventory();
+      return inv && inv.source ? Object.assign({}, inv.source) : null;
+    },
+    collections: function () {
+      var inv = getIconInventory();
+      if (!inv) return [];
+      var src = inv.source || {};
+      return [{ id: src.collection || 'local', name: src.name || 'Local', license: src.license || '', licenseUrl: src.licenseUrl || '', iconCount: Object.keys(inv.icons).length, url: src.collectionUrl || '' }];
+    },
+  };
+
+  /* ======================================================
      AUTO-INIT  - runs on DOMContentLoaded
      ====================================================== */
   function init() {
     initTheme();
     initThemeToggles();
+    initIcons();
     initSidebar();
     initGauges();
     initSparklines();
     initScrollShadow();
     initStagger();
+    initReveal();
     initCopyButtons();
     initClickRipple();
     initProductionControls();
@@ -2269,7 +3027,7 @@
      PUBLIC API
      ====================================================== */
   global.SynteqUI = {
-    version: '2.3.0',
+    version: '2.7.0',
     // Theme
     setTheme:        setTheme,
     getTheme:        getTheme,
@@ -2293,8 +3051,21 @@
     // Overlays & feedback
     toast:           toast,
     tip:             tip,
+    // Icon inventory (offline; requires icons/synteq-icons.js)
+    icon:            iconSVG,
+    icons:           iconsApi,
+    initIcons:       initIcons,
+    registerIconInventory: registerIconInventory,
     // Motion
+    animate:         animate,
+    animateAll:      animateAll,
+    stagger:         stagger,
+    transitionView:  transitionView,
     replayAnimation: replayAnimation,
+    registerMotion:  registerMotion,
+    reveal:          reveal,
+    initReveal:      initReveal,
+    getMotionTokens: readMotionTokens,
     prefersReducedMotion: prefersReduced,
     setLoading:      setLoading,
     // Navigation

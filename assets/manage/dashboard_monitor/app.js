@@ -15,14 +15,17 @@
 (function () {
   'use strict';
 
-  var POLL_MS     = 5000;
+  var POLL_MS     = 3000;
   var LOG_POLL_MS = 5000;
-  var STALE_AFTER = 15000;   // ms without a good poll before flagging stale
+  var STALE_AFTER = 10000;   // ms without a good poll before flagging stale
   var LOG_LINES   = 200;
 
   var state = {
     status: null,
     lastOkAt: 0,
+    lastSnapshotStale: false,
+    lastSnapshotFields: [],
+    reqSeq: 0,
     failures: 0,
     paused: false,
     logs: [],
@@ -165,6 +168,7 @@
     validator_active: { text: 'validator active', short: 'Active',      cls: 'sq-badge--ok',   dot: '' },
     observer_synced:  { text: 'observer synced',  short: 'Observer',    cls: 'sq-badge--ok',   dot: '' },
     syncing:          { text: 'syncing',          short: 'Syncing',     cls: 'sq-badge--warn', dot: 'sq-dot--warn' },
+    stale:            { text: 'stale telemetry',  short: 'Stale',       cls: 'sq-badge--warn', dot: 'sq-dot--warn' },
     offline:          { text: 'offline',          short: 'Offline',     cls: 'sq-badge--err',  dot: 'sq-dot--err' },
     connecting:       { text: 'connecting',       short: 'Connecting',  cls: '',               dot: 'sq-dot--idle' },
     unreachable:      { text: 'api unreachable',  short: 'Unreachable', cls: 'sq-badge--err',  dot: 'sq-dot--err' }
@@ -372,6 +376,17 @@
     var alerts = [];
     var n = d.node || {}, c = d.consensus || {}, p = d.peers || {}, s = d.system || {};
     var proc = n.process || {};
+    var snap = d.snapshot || {};
+
+    if (snap.stale) {
+      var fields = (snap.stale_fields || []).join(', ') || 'node';
+      alerts.push({
+        id: 'snapshot-stale',
+        level: 'warn',
+        title: 'Stale telemetry',
+        text: 'The last RPC read did not answer (' + fields + '); showing the last known values until the next successful refresh.'
+      });
+    }
 
     (checks || []).forEach(function (check) {
       if (check.status === 'err') {
@@ -1515,10 +1530,13 @@
     }
 
     var ageSec = (Date.now() - state.lastOkAt) / 1000;
-    var stale = (ageSec * 1000) > STALE_AFTER;
+    var stale = (ageSec * 1000) > STALE_AFTER || state.lastSnapshotStale;
+    var suffix = state.lastSnapshotStale && state.lastSnapshotFields.length
+      ? ' (' + state.lastSnapshotFields.join(', ') + ')'
+      : '';
     node.textContent = state.paused
       ? 'paused | ' + fmtAge(ageSec) + ' old'
-      : ((stale ? 'stale | ' : 'live | ') + fmtAge(ageSec));
+      : ((stale ? 'stale | ' : 'live | ') + fmtAge(ageSec) + suffix);
     node.classList.toggle('is-stale', stale && !state.paused);
   }
 
@@ -1547,7 +1565,10 @@
 
   function renderSnapshot(d) {
     var node = d.node || {};
-    applyStatus(node.status || 'connecting');
+    var snap = d.snapshot || {};
+    state.lastSnapshotStale = Boolean(snap.stale);
+    state.lastSnapshotFields = Array.isArray(snap.stale_fields) ? snap.stale_fields : [];
+    applyStatus(snap.stale ? 'stale' : (node.status || 'connecting'));
 
     var checks = renderHealth(d);
     renderAlerts(collectAlerts(d, checks));
@@ -1575,11 +1596,15 @@
     });
   }
 
-  function pollStatus() {
-    if (state.paused || state.fetching) return;
+  function pollStatus(force) {
+    if (state.paused && !force) return;
+    if (state.fetching && !force) return;
     state.fetching = true;
+    var seq = ++state.reqSeq;
+    var path = force ? '/api/status?fresh=1' : '/api/status';
 
-    fetchJSON('/api/status', 9000).then(function (data) {
+    fetchJSON(path, 9000).then(function (data) {
+      if (seq !== state.reqSeq) return;
       state.fetching = false;
       state.failures = 0;
       state.lastOkAt = Date.now();
@@ -1587,6 +1612,7 @@
       renderSnapshot(data);
       updateLiveAge();
     }).catch(function () {
+      if (seq !== state.reqSeq) return;
       state.fetching = false;
       state.failures++;
       if (state.failures >= 1) showUnreachable();
@@ -1627,7 +1653,7 @@
         setTimeout(function () { refresh.classList.remove('is-spinning'); }, 800);
         state.paused = false;
         syncPauseButton();
-        pollStatus();
+        pollStatus(true);
         fetchLogs();
         showTip(refresh, 'Refreshed');
       });
@@ -1708,9 +1734,15 @@
 
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden && !state.paused) {
-        pollStatus();
+        pollStatus(true);
         fetchLogs();
       }
+    });
+    window.addEventListener('focus', function () {
+      if (!state.paused) pollStatus(true);
+    });
+    window.addEventListener('online', function () {
+      if (!state.paused) pollStatus(true);
     });
   }
 

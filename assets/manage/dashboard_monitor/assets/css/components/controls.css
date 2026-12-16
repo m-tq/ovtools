@@ -47,6 +47,19 @@
   transition: opacity var(--sq-dur-instant) var(--sq-ease);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .sq-btn:hover:not(:disabled),
+  .sq-iconbtn:hover:not(:disabled),
+  .sq-seg__btn:hover:not(:disabled),
+  .sq-search:hover:not(:disabled),
+  .sq-sidebar-toggle:hover:not(:disabled),
+  .sq-theme-toggle:hover:not(:disabled),
+  .sq-nav__more:hover:not(:disabled),
+  [data-sq-copy]:hover {
+    transform: translateY(var(--sq-motion-lift-sm));
+  }
+}
+
 .sq-btn:active:not(:disabled),
 .sq-iconbtn:active:not(:disabled),
 .sq-seg__btn:active:not(:disabled),
@@ -55,7 +68,7 @@
 .sq-theme-toggle:active:not(:disabled),
 .sq-nav__more:active:not(:disabled),
 [data-sq-copy]:active {
-  transform: translateY(1px) scale(0.985);
+  transform: translateY(var(--sq-motion-press-y)) scale(var(--sq-motion-press-scale));
   transition-duration: var(--sq-dur-instant);
 }
 
@@ -156,7 +169,7 @@
 .sq-btn--success:hover:not(:disabled) { background: color-mix(in srgb, var(--sq-status-running) 26%, transparent); }
 
 /* Icon rule: every button pairs a mini-icon with its colored label */
-.sq-btn .sq-icon { flex: 0 0 auto; width: 14px; height: 14px; }
+.sq-btn .sq-icon { flex: 0 0 auto; width: 14px; height: 14px; transition: transform var(--sq-dur-fast) var(--sq-ease), color var(--sq-dur-fast) var(--sq-ease); }
 .sq-btn--sm .sq-icon { width: 12px; height: 12px; }
 .sq-btn--icon .sq-icon { width: 16px; height: 16px; }
 
@@ -191,8 +204,12 @@
 .sq-copy--ok[aria-label] {
   color: var(--sq-status-running) !important;
   background: color-mix(in srgb, var(--sq-status-running) 14%, transparent) !important;
+  animation: sq-pop var(--sq-dur-normal) var(--sq-ease-spring);
 }
-.sq-copy--ok .sq-icon { color: var(--sq-status-running); }
+.sq-copy--ok .sq-icon {
+  color: var(--sq-status-running);
+  animation: sq-icon-pop var(--sq-dur-normal) var(--sq-ease-spring);
+}
 
 /* Full-width (action stack) */
 .sq-btn--block { width: 100%; }
@@ -220,6 +237,7 @@
 .sq-seg__btn:last-child { border-right: none; }
 .sq-seg__btn:hover:not(:disabled) { background: var(--sq-hover); color: var(--sq-text-strong); }
 .sq-seg__btn--active { background: var(--sq-hover); color: var(--sq-text-strong); font-weight: var(--sq-fw-medium); }
+.sq-seg__btn--active .sq-icon { color: var(--sq-brand); }
 .sq-seg__btn--icon { padding: 0 9px; }
 
 /* ---- Text input ----

@@ -17,6 +17,7 @@
   color: var(--sq-text);
   font-size: var(--sq-text-sm);
   line-height: var(--sq-leading-base);
+  animation: sq-fade-up var(--sq-dur-normal) var(--sq-ease) both;
 }
 
 .sq-alert--info {
@@ -72,6 +73,8 @@
 }
 
 .sq-alert__dismiss {
+  position: relative;
+  overflow: hidden;
   flex-shrink: 0;
   width: 20px;
   height: 20px;
@@ -81,13 +84,18 @@
   border-radius: var(--sq-radius-micro);
   color: var(--sq-text-subtle);
   cursor: pointer;
-  transition: background-color var(--sq-dur-instant) var(--sq-ease),
-              color var(--sq-dur-instant) var(--sq-ease);
+  transition: background-color var(--sq-dur-fast) var(--sq-ease),
+              color var(--sq-dur-fast) var(--sq-ease),
+              transform var(--sq-dur-fast) var(--sq-ease);
 }
 
 .sq-alert__dismiss:hover {
   background: var(--sq-hover);
   color: var(--sq-text-strong);
+}
+
+.sq-alert__dismiss:active {
+  transform: scale(var(--sq-motion-press-scale-sm));
 }
 
 /* ---- Progress Bar ---- */
@@ -131,7 +139,8 @@
   height: 100%;
   background: var(--sq-brand);
   border-radius: var(--sq-radius-pill);
-  transition: width var(--sq-dur-slow) var(--sq-ease);
+  transition: width var(--sq-dur-slow) var(--sq-ease),
+              background-color var(--sq-dur-fast) var(--sq-ease);
 }
 
 .sq-progress__fill--info {
@@ -229,11 +238,16 @@
   gap: var(--sq-space-2);
   color: var(--sq-text-subtle);
   text-decoration: none;
-  transition: color var(--sq-dur-instant) var(--sq-ease);
+  transition: color var(--sq-dur-fast) var(--sq-ease),
+              transform var(--sq-dur-fast) var(--sq-ease);
 }
 
 .sq-breadcrumb__item:hover {
   color: var(--sq-text);
+}
+
+.sq-breadcrumb__item:active {
+  transform: scale(var(--sq-motion-press-scale));
 }
 
 .sq-breadcrumb__item[aria-current="page"] {
@@ -342,6 +356,13 @@
   color: var(--sq-text);
   font-size: var(--sq-text-xs);
   line-height: 1.5;
+  transition: border-color var(--sq-dur-fast) var(--sq-ease),
+              background-color var(--sq-dur-fast) var(--sq-ease),
+              transform var(--sq-dur-fast) var(--sq-ease);
+}
+
+.sq-tag:hover {
+  border-color: var(--sq-line-strong);
 }
 
 .sq-tag--brand {
@@ -375,6 +396,8 @@
 }
 
 .sq-tag__dismiss {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -383,11 +406,16 @@
   margin-left: var(--sq-space-1);
   border-radius: 50%;
   cursor: pointer;
-  transition: background-color var(--sq-dur-instant) var(--sq-ease);
+  transition: background-color var(--sq-dur-fast) var(--sq-ease),
+              transform var(--sq-dur-fast) var(--sq-ease);
 }
 
 .sq-tag__dismiss:hover {
   background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.sq-tag__dismiss:active {
+  transform: scale(var(--sq-motion-press-scale-sm));
 }
 
 /* -- Responsive --------------------------------------------------- */

@@ -42,6 +42,7 @@
 
 .sq-field--invalid .sq-field__error {
   display: block;
+  animation: sq-fade-down var(--sq-dur-fast) var(--sq-ease) both;
 }
 
 /* ---- Text input (existing .sq-input enhanced with states) ---- */
@@ -55,8 +56,13 @@
   color: var(--sq-text-strong);
   font-size: var(--sq-text-sm);
   font-family: var(--sq-font-sans);
-  transition: border-color var(--sq-dur-instant) var(--sq-ease),
-              background-color var(--sq-dur-instant) var(--sq-ease);
+  transition: border-color var(--sq-dur-fast) var(--sq-ease),
+              background-color var(--sq-dur-fast) var(--sq-ease),
+              outline-color var(--sq-dur-fast) var(--sq-ease);
+}
+
+.sq-input:hover:not(:disabled):not([readonly]):not(:focus-visible) {
+  border-color: var(--sq-text-subtle);
 }
 
 .sq-input::placeholder {
@@ -111,8 +117,13 @@
   font-family: var(--sq-font-sans);
   line-height: var(--sq-leading-base);
   resize: vertical;
-  transition: border-color var(--sq-dur-instant) var(--sq-ease),
-              background-color var(--sq-dur-instant) var(--sq-ease);
+  transition: border-color var(--sq-dur-fast) var(--sq-ease),
+              background-color var(--sq-dur-fast) var(--sq-ease),
+              outline-color var(--sq-dur-fast) var(--sq-ease);
+}
+
+.sq-textarea:hover:not(:disabled):not([readonly]):not(:focus-visible) {
+  border-color: var(--sq-text-subtle);
 }
 
 .sq-textarea::placeholder {
@@ -164,8 +175,13 @@
   background-size: 5px 5px, 5px 5px;
   background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%;
   background-repeat: no-repeat;
-  transition: border-color var(--sq-dur-instant) var(--sq-ease),
-              background-color var(--sq-dur-instant) var(--sq-ease);
+  transition: border-color var(--sq-dur-fast) var(--sq-ease),
+              background-color var(--sq-dur-fast) var(--sq-ease),
+              outline-color var(--sq-dur-fast) var(--sq-ease);
+}
+
+.sq-select:hover:not(:disabled):not(:focus-visible) {
+  border-color: var(--sq-text-subtle);
 }
 
 .sq-select:focus-visible {
@@ -196,13 +212,18 @@
   border-radius: var(--sq-radius-micro);
   cursor: pointer;
   position: relative;
-  transition: background-color var(--sq-dur-instant) var(--sq-ease),
-              border-color var(--sq-dur-instant) var(--sq-ease);
+  transition: background-color var(--sq-dur-fast) var(--sq-ease),
+              border-color var(--sq-dur-fast) var(--sq-ease),
+              transform var(--sq-dur-fast) var(--sq-ease-spring);
 }
 
 .sq-checkbox:hover {
   background: var(--sq-hover);
   border-color: var(--sq-text);
+}
+
+.sq-checkbox:active:not(:disabled) {
+  transform: scale(var(--sq-motion-press-scale-sm));
 }
 
 .sq-checkbox:focus-visible {
@@ -226,6 +247,12 @@
   border: solid var(--sq-text-on-solid);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
+  animation: sq-check-in var(--sq-dur-fast) var(--sq-ease-spring) both;
+}
+
+@keyframes sq-check-in {
+  from { transform: rotate(45deg) scale(0); opacity: 0; }
+  to   { transform: rotate(45deg) scale(1); opacity: 1; }
 }
 
 .sq-checkbox:disabled {
@@ -246,6 +273,11 @@
   color: var(--sq-text);
   cursor: pointer;
   user-select: none;
+  transition: color var(--sq-dur-fast) var(--sq-ease);
+}
+
+.sq-checkbox-label:hover:not(:has(.sq-checkbox:disabled)) {
+  color: var(--sq-text-strong);
 }
 
 .sq-checkbox-label:has(.sq-checkbox:disabled) {
@@ -264,13 +296,18 @@
   border-radius: 50%;
   cursor: pointer;
   position: relative;
-  transition: background-color var(--sq-dur-instant) var(--sq-ease),
-              border-color var(--sq-dur-instant) var(--sq-ease);
+  transition: background-color var(--sq-dur-fast) var(--sq-ease),
+              border-color var(--sq-dur-fast) var(--sq-ease),
+              transform var(--sq-dur-fast) var(--sq-ease-spring);
 }
 
 .sq-radio:hover {
   background: var(--sq-hover);
   border-color: var(--sq-text);
+}
+
+.sq-radio:active:not(:disabled) {
+  transform: scale(var(--sq-motion-press-scale-sm));
 }
 
 .sq-radio:focus-visible {
@@ -292,6 +329,12 @@
   height: 6px;
   background: var(--sq-text-on-solid);
   border-radius: 50%;
+  animation: sq-radio-in var(--sq-dur-fast) var(--sq-ease-spring) both;
+}
+
+@keyframes sq-radio-in {
+  from { transform: scale(0); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
 }
 
 .sq-radio:disabled {
@@ -312,6 +355,11 @@
   color: var(--sq-text);
   cursor: pointer;
   user-select: none;
+  transition: color var(--sq-dur-fast) var(--sq-ease);
+}
+
+.sq-radio-label:hover:not(:has(.sq-radio:disabled)) {
+  color: var(--sq-text-strong);
 }
 
 .sq-radio-label:has(.sq-radio:disabled) {
@@ -350,13 +398,17 @@
   height: 14px;
   background: var(--sq-text-strong);
   border-radius: 50%;
-  transition: transform var(--sq-dur-fast) var(--sq-ease),
+  transition: transform var(--sq-dur-fast) var(--sq-ease-spring),
               background-color var(--sq-dur-fast) var(--sq-ease);
 }
 
 .sq-switch:hover {
   background: var(--sq-hover);
   border-color: var(--sq-text);
+}
+
+.sq-switch:active:not(:disabled) {
+  border-color: var(--sq-brand);
 }
 
 .sq-switch:focus-visible {
@@ -388,6 +440,11 @@
   color: var(--sq-text);
   cursor: pointer;
   user-select: none;
+  transition: color var(--sq-dur-fast) var(--sq-ease);
+}
+
+.sq-switch-label:hover:not(:has(.sq-switch:disabled)) {
+  color: var(--sq-text-strong);
 }
 
 .sq-switch-label:has(.sq-switch:disabled) {
@@ -404,7 +461,7 @@
   border: var(--sq-line-h) solid var(--sq-border-control);
   border-radius: var(--sq-radius-control);
   overflow: hidden;
-  transition: border-color var(--sq-dur-instant) var(--sq-ease);
+  transition: border-color var(--sq-dur-fast) var(--sq-ease);
 }
 
 .sq-input-group:focus-within {
@@ -477,7 +534,7 @@
   background: var(--sq-brand);
   border-radius: 50%;
   cursor: pointer;
-  transition: transform var(--sq-dur-instant) var(--sq-ease);
+  transition: transform var(--sq-dur-fast) var(--sq-ease-spring);
 }
 
 .sq-range::-webkit-slider-thumb:hover {
@@ -501,7 +558,7 @@
   border: none;
   border-radius: 50%;
   cursor: pointer;
-  transition: transform var(--sq-dur-instant) var(--sq-ease);
+  transition: transform var(--sq-dur-fast) var(--sq-ease-spring);
 }
 
 .sq-range::-moz-range-thumb:hover {

@@ -47,6 +47,8 @@
 }
 
 .sq-code__copy {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: var(--sq-space-1);
@@ -58,9 +60,10 @@
   font-family: var(--sq-font-sans);
   font-size: var(--sq-text-xs);
   cursor: pointer;
-  transition: color var(--sq-dur-instant) var(--sq-ease),
-              background-color var(--sq-dur-instant) var(--sq-ease),
-              border-color var(--sq-dur-instant) var(--sq-ease);
+  transition: color var(--sq-dur-fast) var(--sq-ease),
+              background-color var(--sq-dur-fast) var(--sq-ease),
+              border-color var(--sq-dur-fast) var(--sq-ease),
+              transform var(--sq-dur-fast) var(--sq-ease);
 }
 
 .sq-code__copy:hover {
@@ -68,9 +71,18 @@
   background: var(--sq-hover);
 }
 
+.sq-code__copy:active {
+  transform: scale(var(--sq-motion-press-scale));
+}
+
 .sq-code__copy.is-copied {
   color: var(--sq-status-running);
   border-color: var(--sq-status-running);
+  animation: sq-pop var(--sq-dur-normal) var(--sq-ease-spring);
+}
+
+.sq-code__copy.is-copied .sq-icon {
+  animation: sq-icon-pop var(--sq-dur-normal) var(--sq-ease-spring);
 }
 
 /* ---- Body: gutter + code ---- */

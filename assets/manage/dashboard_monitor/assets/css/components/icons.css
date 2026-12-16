@@ -1,7 +1,8 @@
 /* ==========================================================================
    SYNTEQ UI - 05. ICONS (components/icons.css)
    Inline SVG icons sized via currentColor. Fast context recognition.
-   Usage: <svg class="sq-icon sq-icon--16" viewBox="0 0 24 24" aria-hidden="true">...</svg>
+   Static usage: <svg class="sq-icon sq-icon--16" viewBox="0 0 24 24" aria-hidden="true">...</svg>
+   Inventory usage: icons/synteq-icons.js + <span data-sq-icon="search" data-sq-size="16" aria-hidden="true"></span>
    ========================================================================== */
 .sq-icon {
   fill: none;
@@ -20,6 +21,17 @@
 .sq-icon--16 { width: 16px; height: 16px; }
 .sq-icon--18 { width: 18px; height: 18px; }
 .sq-icon--20 { width: 20px; height: 20px; }
+.sq-icon--24 { width: 24px; height: 24px; }
+.sq-icon--32 { width: 32px; height: 32px; }
+
+/* Runtime slot hydrated by SynteqUI.initIcons() from [data-sq-icon]. */
+.sq-icon-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  vertical-align: middle;
+}
 
 /* Glyph tint helpers */
 .sq-icon--mute { color: var(--sq-text-subtle); }

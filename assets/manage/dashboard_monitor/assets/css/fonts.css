@@ -4,13 +4,16 @@
    Files live at fonts/*.ttf (SIL OFL license).
    ========================================================================== */
 
-/* Path is relative to THIS css file -> ../fonts/ */
+/* Path is relative to THIS css file -> ../fonts/
+   WOFF2 is served first (~14 KB per weight); TTF is the legacy fallback. */
 @font-face {
   font-family: 'Google Sans Code';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url('../fonts/GoogleSansCode-Regular.ttf') format('truetype');
+  src: url('../fonts/GoogleSansCode-Regular.woff2') format('woff2'),
+       url('../fonts/GoogleSansCode-Regular.ttf') format('truetype');
+  unicode-range: U+0000-024F, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2022, U+2026;
 }
 
 @font-face {
@@ -18,7 +21,9 @@
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url('../fonts/GoogleSansCode-Medium.ttf') format('truetype');
+  src: url('../fonts/GoogleSansCode-Medium.woff2') format('woff2'),
+       url('../fonts/GoogleSansCode-Medium.ttf') format('truetype');
+  unicode-range: U+0000-024F, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2022, U+2026;
 }
 
 @font-face {
@@ -26,5 +31,7 @@
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url('../fonts/GoogleSansCode-SemiBold.ttf') format('truetype');
+  src: url('../fonts/GoogleSansCode-SemiBold.woff2') format('woff2'),
+       url('../fonts/GoogleSansCode-SemiBold.ttf') format('truetype');
+  unicode-range: U+0000-024F, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2022, U+2026;
 }

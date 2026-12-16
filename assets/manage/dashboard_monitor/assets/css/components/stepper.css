@@ -33,6 +33,7 @@
   width: var(--sq-line-h);
   background: var(--sq-line);
   transform: translateX(-50%);
+  transition: background-color var(--sq-dur-normal) var(--sq-ease);
 }
 
 .sq-stepper__marker {
@@ -53,6 +54,10 @@
   font-size: var(--sq-text-xs);
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  transition: border-color var(--sq-dur-fast) var(--sq-ease),
+              color var(--sq-dur-fast) var(--sq-ease),
+              background-color var(--sq-dur-fast) var(--sq-ease),
+              transform var(--sq-dur-fast) var(--sq-ease-spring);
 }
 
 .sq-stepper__body {
@@ -109,6 +114,7 @@
   border-color: var(--sq-brand);
   color: var(--sq-brand);
   font-weight: var(--sq-fw-semibold);
+  animation: sq-pop var(--sq-dur-normal) var(--sq-ease-spring);
 }
 
 .sq-stepper__item.is-active .sq-stepper__title {

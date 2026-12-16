@@ -99,11 +99,16 @@
   text-transform: inherit;
   color: inherit;
   cursor: pointer;
-  transition: color var(--sq-dur-instant) var(--sq-ease);
+  transition: color var(--sq-dur-fast) var(--sq-ease),
+              transform var(--sq-dur-fast) var(--sq-ease);
 }
 
 .sq-table__sort:hover {
   color: var(--sq-text-strong);
+}
+
+.sq-table__sort:active {
+  transform: scale(var(--sq-motion-press-scale));
 }
 
 .sq-table__sort svg,
@@ -133,6 +138,16 @@
 .sq-table th.sq-table__num .sq-table__sort {
   justify-content: flex-end;
   width: 100%;
+}
+
+/* ---- Row enter animation (re-triggered when a page / filter reveals rows) ---- */
+.sq-table tbody tr {
+  animation: sq-row-in var(--sq-dur-normal) var(--sq-ease) backwards;
+}
+
+@keyframes sq-row-in {
+  from { opacity: 0; transform: translateY(var(--sq-motion-distance-sm)); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 /* ---- Row selection ---- */
@@ -209,6 +224,8 @@
 }
 
 .sq-pagination__btn {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -223,20 +240,27 @@
   font-size: var(--sq-text-xs);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition: background-color var(--sq-dur-instant) var(--sq-ease),
-              color var(--sq-dur-instant) var(--sq-ease),
-              border-color var(--sq-dur-instant) var(--sq-ease);
+  transition: background-color var(--sq-dur-fast) var(--sq-ease),
+              color var(--sq-dur-fast) var(--sq-ease),
+              border-color var(--sq-dur-fast) var(--sq-ease),
+              transform var(--sq-dur-fast) var(--sq-ease);
 }
 
 .sq-pagination__btn:hover:not(:disabled) {
   background: var(--sq-hover);
   color: var(--sq-text-strong);
+  transform: translateY(var(--sq-motion-lift-sm));
+}
+
+.sq-pagination__btn:active:not(:disabled) {
+  transform: scale(var(--sq-motion-press-scale-sm));
 }
 
 .sq-pagination__btn[aria-current="page"] {
   border-color: var(--sq-brand);
   color: var(--sq-brand);
   font-weight: var(--sq-fw-medium);
+  animation: sq-pop var(--sq-dur-normal) var(--sq-ease-spring);
 }
 
 .sq-pagination__btn:disabled {

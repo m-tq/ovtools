@@ -47,12 +47,32 @@
   /* Bottom dock item width - drives the overflow (More / drag) threshold */
   --sq-nav-item-w: 80px;
 
-  /* Motion - lightweight, single easing curve */
+  /* Motion - lightweight, custom motion primitives */
   --sq-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --sq-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --sq-ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --sq-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --sq-dur-instant: 120ms;
   --sq-dur-fast: 180ms;
   --sq-dur-normal: 280ms;
   --sq-dur-slow: 420ms;
+  --sq-dur-slower: 720ms;
+  --sq-stagger-step: 60ms;
+  --sq-motion-distance: 8px;
+  --sq-motion-distance-sm: 4px;
+  --sq-motion-lift: -2px;
+  --sq-motion-lift-sm: -1px;
+  --sq-motion-press-y: 1px;
+  --sq-motion-press-scale: 0.97;
+  --sq-motion-press-scale-sm: 0.92;
+  --sq-motion-icon-scale: 1.08;
+  --sq-motion-rotate: 90deg;
+  --sq-motion-rotate-sm: 16deg;
+  --sq-motion-scale: 0.96;
+  --sq-motion-scale-lg: 1.04;
+  --sq-motion-blur: 6px;
+  --sq-motion-page-distance: 28px;
+  --sq-motion-page-scale: 0.985;
 
   /* Hairline separator weights */
   --sq-line-h: 1px;

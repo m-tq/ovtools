@@ -155,7 +155,14 @@
   min-width: 0;
   border-radius: var(--sq-radius-micro) var(--sq-radius-micro) 0 0;
   overflow: hidden;
-  transition: opacity var(--sq-dur-instant) var(--sq-ease);
+  transform-origin: bottom;
+  animation: sq-chart-col-in var(--sq-dur-slow) var(--sq-ease) backwards;
+  transition: opacity var(--sq-dur-fast) var(--sq-ease);
+}
+
+@keyframes sq-chart-col-in {
+  from { opacity: 0; transform: scaleY(0); }
+  to   { opacity: 1; transform: scaleY(1); }
 }
 
 .sq-chart__col.is-hover {

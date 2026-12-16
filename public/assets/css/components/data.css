@@ -118,7 +118,8 @@
   width: 0%;
   border-radius: 999px;
   background: var(--sq-text-strong);
-  transition: width var(--sq-dur-slow) var(--sq-ease);
+  transition: width var(--sq-dur-slow) var(--sq-ease),
+              background-color var(--sq-dur-fast) var(--sq-ease);
 }
 .sq-gauge__fill--info { background: var(--sq-status-info); }
 .sq-gauge__fill--ok { background: var(--sq-status-running); }
@@ -148,9 +149,19 @@
 .sq-spark__area {
   fill: var(--sq-brand);
   opacity: 0.12;
+  animation: sq-spark-area-in var(--sq-dur-slow) var(--sq-ease);
 }
 .sq-spark__dot {
   fill: var(--sq-brand);
+  animation: sq-spark-dot-in var(--sq-dur-normal) var(--sq-ease) backwards;
+}
+@keyframes sq-spark-area-in {
+  from { opacity: 0; }
+  to   { opacity: 0.12; }
+}
+@keyframes sq-spark-dot-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 .sq-spark--out .sq-spark__line { stroke: var(--sq-tel-out); }
 .sq-spark--out .sq-spark__area { fill: var(--sq-tel-out); }
@@ -176,6 +187,12 @@
      no seam and cannot overflow the chart when their values sum above 100. */
   border-radius: var(--sq-radius-micro) var(--sq-radius-micro) 0 0;
   overflow: hidden;
+  transform-origin: bottom;
+  animation: sq-bar-col-in var(--sq-dur-slow) var(--sq-ease) backwards;
+}
+@keyframes sq-bar-col-in {
+  from { opacity: 0; transform: scaleY(0); }
+  to   { opacity: 1; transform: scaleY(1); }
 }
 .sq-bars__seg {
   width: 100%;
@@ -255,6 +272,8 @@
   border-top: var(--sq-line-h) solid var(--sq-line);
   color: var(--sq-text);
   white-space: nowrap;
+  transition: background-color var(--sq-dur-fast) var(--sq-ease),
+              color var(--sq-dur-fast) var(--sq-ease);
 }
 .sq-table tbody tr:first-child td { border-top: none; }
 .sq-table tbody tr:hover td { background: var(--sq-hover); }
@@ -303,6 +322,7 @@
   padding: 3px var(--sq-space-2);
   border-left: 2px solid transparent;
   min-width: 0;
+  transition: background-color var(--sq-dur-fast) var(--sq-ease);
 }
 .sq-log__row:hover { background: var(--sq-hover); }
 .sq-log__row--info { border-left-color: color-mix(in srgb, var(--sq-status-info) 70%, transparent); }

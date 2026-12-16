@@ -11,25 +11,27 @@
    | every value uses tokens (no hard-coded colors / spacing)
    ========================================================================== */
 
-/* Content rhythm - denser than the framework default for a monitoring view */
+/* Content rhythm - readable separation without turning panels into cards */
 .sq-content {
-  gap: var(--sq-space-6);
-  padding-top: var(--sq-space-4);
-  padding-bottom: var(--sq-space-4);
+  gap: var(--sq-space-7);
+  padding-top: var(--sq-space-6);
+  padding-bottom: var(--sq-space-6);
 }
 
 .sq-section--compact {
-  gap: var(--sq-space-4);
-  padding-block: var(--sq-space-5);
+  gap: var(--sq-space-5);
+  padding-block: var(--sq-space-6);
 }
 
 /* Panels are grouping primitives only - never surfaces */
 .panel {
   display: flex;
   flex-direction: column;
-  gap: var(--sq-space-3);
+  gap: var(--sq-space-4);
   min-width: 0;
 }
+
+.sq-grid { gap: var(--sq-space-5); }
 
 .content-pad { height: var(--sq-space-6); }
 
@@ -301,8 +303,8 @@
 
 /* -- Responsive (framework handles grid/table/log breakpoints) ------ */
 @media (max-width: 720px) {
-  .sq-content { gap: var(--sq-space-5); padding-inline: var(--sq-space-4); }
-  .sq-section--compact { padding-block: var(--sq-space-4); }
+  .sq-content { gap: var(--sq-space-6); padding-inline: var(--sq-space-4); }
+  .sq-section--compact { padding-block: var(--sq-space-5); }
   .dash-hero__hostname { font-size: var(--sq-text-xl); }
   .health__detail { display: none; }
   .hash-cell { max-width: 100%; }

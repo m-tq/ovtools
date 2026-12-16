@@ -36,6 +36,7 @@ import time
 import unicodedata
 import urllib.request
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -52,7 +53,8 @@ if not NODE_ENV_PATH.exists():
 DEFAULT_PORT  = 9090
 MAX_HISTORY   = 240        # 20 min @ 5 s samples
 MAX_LOG_LINES = 400
-SYSTEM_TTL    = 1.5        # seconds - sample cache shared by all clients
+SYSTEM_TTL    = 1.0        # seconds - sample cache shared by all clients
+SNAPSHOT_TTL  = 0.75       # seconds - one shared node snapshot for concurrent clients
 STALE_PEER_S  = 600        # peer record older than this is considered stale
 FRESH_PEER_S  = 120        # records younger than this drive the lag statistics
 
@@ -60,7 +62,7 @@ FRESH_PEER_S  = 120        # records younger than this drive the lag statistics
 TOKEN_DECIMALS   = 6       # ledger units: 1 OCTRA = 1_000_000 raw
 TOKEN_UNIT       = 10 ** TOKEN_DECIMALS
 LOG_ADDR_PREFIX  = 12      # the operator log prints addresses as 12 chars + ".."
-WALLET_RPC_TTL   = 8.0     # seconds - balance/enrollment cache shared by clients
+WALLET_RPC_TTL   = 2.0     # seconds - balance/enrollment cache; invalidated on a new head
 WALLET_DEEP_TTL  = 300.0   # seconds - octra_account detail is slow, so cache it long
 WALLET_DEEP_RETRY = 30.0   # seconds between retries when the detail query fails
 WALLET_SCAN_TTL  = 10.0    # seconds between log-index passes when caught up
@@ -86,8 +88,11 @@ _prev_net   = None
 _prev_diskio = None
 _prev_time  = None
 _last_system = {"ts": 0.0, "data": None}
+_snapshot_cache = {"ts": 0.0, "data": None, "seq": 0}
+_snapshot_lock = threading.Lock()
+_last_rpc_good = {"status": None, "peers": None, "head": -1, "state_root": "", "ts": 0.0}
 _log_cache  = {"ts": 0.0, "lines": 0, "data": []}
-_wallet_rpc = {"ts": 0.0, "address": "", "data": None}
+_wallet_rpc = {"ts": 0.0, "address": "", "data": None, "generation": ""}
 _wallet_deep = {"ts": 0.0, "attempt": 0.0, "address": "", "data": None, "running": False}
 _wallet_scanning = False
 _wallet_daily = {"running": False}
@@ -1308,31 +1313,58 @@ def wallet_scan_log(address, eligible_from=0):
             _wallet_scanning = False
 
 
-def wallet_rpc_snapshot(api_port, address):
-    """Account + validator enrollment, shared by all clients for a few seconds.
+def wallet_rpc_snapshot(api_port, address, generation=None, force=False):
+    """Account + validator enrollment, shared by all clients.
 
     Only the two cheap reads are synchronous: `octra_balance` (~0.1 s) and
     `octra_validatorEnrollment` (~0.1 s). `octra_account` costs 10-20 s on a
     busy node because it walks the tx history, so its extra fields (tx count,
     encrypted-balance flag) come from a background thread instead - see
     `wallet_deep_account`.
+
+    The cache is tied to the node generation (`head:state_root:address`), so a
+    new epoch/head forces an immediate refresh instead of waiting out the TTL.
+    A transient RPC timeout keeps the last good balance instead of writing a
+    zero/empty result into the cache.
     """
     now = time.time()
     with _lock:
         cached = _wallet_rpc["data"]
-        if cached and _wallet_rpc["address"] == address and (now - _wallet_rpc["ts"]) < WALLET_RPC_TTL:
+        same_address = bool(cached and _wallet_rpc["address"] == address)
+        same_generation = (generation is None or _wallet_rpc.get("generation") == generation)
+        if (same_address and same_generation and not force
+                and (now - _wallet_rpc["ts"]) < WALLET_RPC_TTL):
             return cached
-    balance = rpc_call_method(api_port, "octra_balance", [address], timeout=6)
-    enrollment = rpc_call_method(api_port, "octra_validatorEnrollment", [address], timeout=6)
+        previous = dict(cached) if same_address else None
+    fresh_balance = rpc_call_method(api_port, "octra_balance", [address], timeout=2.5)
+    fresh_enrollment = rpc_call_method(api_port, "octra_validatorEnrollment", [address], timeout=2.5)
     detail = wallet_deep_account(api_port, address)
+    prev_balance = previous.get("balance") if previous else None
+    prev_enrollment = previous.get("enrollment") if previous else None
+    prev_detail = previous.get("detail") if previous else None
+    balance = fresh_balance if isinstance(fresh_balance, dict) else prev_balance
+    enrollment = fresh_enrollment if isinstance(fresh_enrollment, dict) else prev_enrollment
+    if not isinstance(detail, dict):
+        detail = prev_detail
+    stale = not (isinstance(fresh_balance, dict) and isinstance(fresh_enrollment, dict))
     data = {
         "balance": balance if isinstance(balance, dict) else None,
         "enrollment": enrollment if isinstance(enrollment, dict) else None,
         "detail": detail if isinstance(detail, dict) else None,
         "ts": round(time.time(), 3),
+        "generation": generation,
+        "stale": stale,
     }
-    with _lock:
-        _wallet_rpc.update({"ts": now, "address": address, "data": data})
+    if isinstance(fresh_balance, dict) or isinstance(fresh_enrollment, dict) or previous is None:
+        with _lock:
+            _wallet_rpc.update({"ts": now, "address": address, "generation": generation, "data": data})
+    else:
+        # Both RPC reads failed: serve the previous snapshot untouched and rate-
+        # limit the retry with the cache timestamp.
+        data = dict(previous)
+        data["stale"] = True
+        with _lock:
+            _wallet_rpc.update({"ts": now, "address": address, "generation": generation, "data": data})
     return data
 
 
@@ -1482,14 +1514,17 @@ def wallet_skeleton(address=""):
     }
 
 
-def wallet_block(api_port, node):
+def wallet_block(api_port, node, generation=None, force=False):
     """Balance, stake, proposer count and reward attribution for the wallet."""
     address = node.get("address") or ""
     head_epoch = _int(node.get("head_epoch"))
     block = wallet_skeleton("" if address == "unknown" else address)
     if not address or address == "unknown":
         return block
-    snap = wallet_rpc_snapshot(api_port, address)
+    if generation is None:
+        generation = f"{head_epoch}:{node.get('state_root','')}:{address}"
+    snap = wallet_rpc_snapshot(api_port, address, generation, force)
+    block["stale"] = bool(snap.get("stale"))
     account = snap.get("balance") or {}
     enrollment = snap.get("enrollment") or {}
     detail = snap.get("detail") or {}
@@ -1868,15 +1903,51 @@ def updater_snapshot(force=False):
 
 
 # -- Status assembly -----------------------------------------------
-def build_status():
+def _build_status_uncached(force=False):
     api_port = get_api_port()
     node_env = parse_env(NODE_ENV_PATH)
 
-    status = rpc_get_status(api_port)
-    peers_result = rpc_call_method(api_port, "octra_consensusPeerStates")
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="dash-rpc") as pool:
+        status_job = pool.submit(rpc_get_status, api_port)
+        peers_job = pool.submit(rpc_call_method, api_port, "octra_consensusPeerStates")
+        fresh_status = status_job.result()
+        fresh_peers = peers_job.result()
+    stale_fields = []
+    now_rpc = time.time()
+    status = fresh_status
+    if isinstance(fresh_status, dict):
+        fresh_head = _int(fresh_status.get("head_epoch") or fresh_status.get("current_epoch"))
+        last_head = _int(_last_rpc_good.get("head"))
+        last_root = str(_last_rpc_good.get("state_root") or "")
+        fresh_root = str(fresh_status.get("state_root") or "")
+        # Reject an older duplicate answer from a slower RPC thread; keep the
+        # newer cached head until the next poll catches up.
+        if (not force and last_head >= 0 and fresh_head < last_head
+                and last_root and fresh_root == last_root):
+            status = _last_rpc_good.get("status")
+            stale_fields.append("node-race")
+        else:
+            _last_rpc_good.update({
+                "status": fresh_status,
+                "head": fresh_head,
+                "state_root": fresh_root,
+                "ts": now_rpc,
+            })
+    elif isinstance(_last_rpc_good.get("status"), dict):
+        status = _last_rpc_good.get("status")
+        stale_fields.append("node")
+    else:
+        _last_rpc_good["ts"] = now_rpc
+
+    peers_result = fresh_peers
+    if isinstance(fresh_peers, dict):
+        _last_rpc_good["peers"] = fresh_peers
+    elif isinstance(_last_rpc_good.get("peers"), dict):
+        peers_result = _last_rpc_good.get("peers")
+        stale_fields.append("peers")
 
     node = {
-        "rpc_ready": status is not None,
+        "rpc_ready": fresh_status is not None,
         "api_port": api_port,
         "role": node_env.get("OCTRA_OPERATOR_ROLE", "unknown"),
         "name": node_env.get("OCTRA_OPERATOR_PM2_NAME", "unknown"),
@@ -1955,23 +2026,65 @@ def build_status():
     logs = log_summary(pm2_log_tail_cached(120))
     backend = availability_block()
     backend.update({
-        "version": "2.3.1",
+        "version": "2.4.0",
         "uptime_secs": int(time.time() - _start_time),
         "uptime": human_age(time.time() - _start_time),
     })
 
+    generation = f"{node.get('head_epoch', 0)}:{node.get('state_root', '')}:{node.get('address', '')}"
+    wallet = wallet_block(api_port, node, generation, force)
+    if wallet.get("stale"):
+        stale_fields.append("wallet")
     return {
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "server_time": round(time.time(), 3),
         "node": node,
         "consensus": consensus,
         "peers": peers,
-        "wallet": wallet_block(api_port, node),
+        "wallet": wallet,
         "system": system_info(),
         "logs": logs,
         "backend": backend,
         "updater": updater_snapshot(),
+        "snapshot": {
+            "generated_at": round(time.time(), 3),
+            "stale": bool(stale_fields),
+            "stale_fields": sorted(set(stale_fields)),
+            "generation": generation,
+        },
     }
+
+
+def build_status(force=False):
+    """Single-flight snapshot cache with a short TTL.
+
+    Concurrent dashboard tabs share one node poll. `force=True` (manual refresh
+    or /api/status?fresh=1) bypasses the TTL and the wallet cache so the UI gets
+    the current values immediately.
+    """
+    now = time.time()
+    with _snapshot_lock:
+        cached = _snapshot_cache["data"]
+        if cached and not force and (now - _snapshot_cache["ts"]) < SNAPSHOT_TTL:
+            data = dict(cached)
+            snap = dict(data.get("snapshot") or {})
+            snap["age_sec"] = round(now - _snapshot_cache["ts"], 2)
+            snap["cache_hit"] = True
+            snap["seq"] = _snapshot_cache["seq"]
+            data["snapshot"] = snap
+            return data
+        data = _build_status_uncached(force)
+        _snapshot_cache["seq"] += 1
+        snap = dict(data.get("snapshot") or {})
+        snap.update({
+            "age_sec": 0,
+            "cache_hit": False,
+            "seq": _snapshot_cache["seq"],
+        })
+        data["snapshot"] = snap
+        _snapshot_cache["ts"] = time.time()
+        _snapshot_cache["data"] = data
+        return data
 
 
 def build_wallet():
@@ -2020,7 +2133,9 @@ class DashboardHandler(SimpleHTTPRequestHandler):
         route = parsed.path
         try:
             if route == "/api/status":
-                self._json(build_status())
+                qs = parse_qs(parsed.query)
+                fresh = str(qs.get("fresh", ["0"])[0]).lower() in ("1", "true", "yes")
+                self._json(build_status(force=fresh))
             elif route == "/api/wallet":
                 self._json(build_wallet())
             elif route == "/api/updater":
