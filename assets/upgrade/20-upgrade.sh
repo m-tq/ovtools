@@ -79,6 +79,12 @@ run_tool "${UPGRADE_TEST_TIMEOUT:-1800}" "sh controls/upgrade.sh" || TEST_RC=$?
 TEST_VERDICT=$(upgrade_verdict "${TOOL_OUT}")
 if (( TEST_RC != 0 )); then
   REASON=$(upgrade_reason "${TOOL_OUT}")
+  if grep -qi 'release marker is expired' "${TOOL_OUT}" 2>/dev/null; then
+    warn "the signed release marker is expired - there is no valid upstream upgrade to apply"
+    warn "the node was not rebuilt, restarted or re-enrolled; wait for a new signed marker"
+    set_status WAITING-RELEASE "release marker expired - node left unchanged; wait for a new signed release"
+    exit 2
+  fi
   if [[ "${TEST_VERDICT}" == "pending" ]]; then
     warn "the tool reports 'pending'${REASON:+ - ${REASON}}"
     warn "do NOT restart the node manually: re-run this phase once the tool can finish"
@@ -131,6 +137,11 @@ case "${VERDICT}" in
     exit 2
     ;;
   refused)
+    if grep -qi 'release marker is expired' "${TOOL_OUT}" 2>/dev/null; then
+      warn "the signed release marker is expired - the node is left unchanged"
+      set_status WAITING-RELEASE "release marker expired - node left unchanged; wait for a new signed release"
+      exit 2
+    fi
     die "the tool refused the update${REASON:+: ${REASON}} - see the output above"
     ;;
 esac
